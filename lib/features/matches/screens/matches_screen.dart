@@ -19,15 +19,16 @@ import 'package:Highlanders/features/matches/screens/match_detail_screen.dart';
 import 'package:Highlanders/features/matches/screens/match_preview_screen.dart';
 
 class MatchesScreen extends StatefulWidget {
-  const MatchesScreen({super.key, this.repository});
+  const MatchesScreen({super.key, this.repository, this.openResults = false});
   final ClubRepository? repository;
+  final bool openResults;
 
   @override
   State<MatchesScreen> createState() => _MatchesScreenState();
 }
 
 class _MatchesScreenState extends State<MatchesScreen> {
-  String _tab = 'FIXTURES';
+  late String _tab;
   bool _showAllResults = false;
   late Future<ClubContent> _content;
   ClubContent? _shown;
@@ -39,6 +40,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.openResults ? 'RESULTS' : 'FIXTURES';
     _shown = _repository.cachedOrNull;
     // A saved list paints immediately. The refresh replaces it when it arrives.
     _content = _repository.load(forceRefresh: _shown != null);
@@ -119,8 +121,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
         }
         final now = DateTime.now();
         int compare(Fixture a, Fixture b) {
-          final first = _parseFixtureDate(a.date),
-              second = _parseFixtureDate(b.date);
+          final first = parseFixtureDate(a.date),
+              second = parseFixtureDate(b.date);
           if (first == null) return second == null ? 0 : 1;
           if (second == null) return -1;
           final byDate = first.compareTo(second);
@@ -141,18 +143,12 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 return liveFirst != 0 ? liveFirst : compare(a, b);
               });
         final completed = content.fixtures.where(_isCompleted).toList()
-          ..sort((a, b) {
-            if (_parseFixtureDate(a.date) == null) {
-              return _parseFixtureDate(b.date) == null ? 0 : 1;
-            }
-            if (_parseFixtureDate(b.date) == null) return -1;
-            return compare(b, a);
-          });
+          ..sort(compareLatestFixtures);
         final resultsTab = _tab == 'RESULTS';
         final next = upcoming
             .where(
               (fixture) =>
-                  _isLive(fixture) || _parseFixtureDate(fixture.date) != null,
+                  _isLive(fixture) || parseFixtureDate(fixture.date) != null,
             )
             .firstOrNull;
         final hero = resultsTab
@@ -398,49 +394,11 @@ class _MatchesScreenState extends State<MatchesScreen> {
   static bool _isUpcoming(Fixture fixture, DateTime now) {
     if (_isUnavailable(fixture) || _isCompleted(fixture)) return false;
     if (_isLive(fixture)) return true;
-    final date = _parseFixtureDate(fixture.date);
+    final date = parseFixtureDate(fixture.date);
     if (date == null) return true;
     final kickoff = matchKickoffMinutes(fixture.time);
     if (kickoff == null) return !date.isBefore(indiaDate(now));
     return date.add(Duration(minutes: kickoff - 330)).isAfter(now);
-  }
-
-  static DateTime? _parseFixtureDate(String str) {
-    final trimmed = str.trim();
-    if (trimmed.isEmpty) return null;
-
-    if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(trimmed)) {
-      final iso = trimmed.substring(0, 10);
-      final date = DateTime.tryParse('${iso}T00:00:00Z');
-      return date?.toIso8601String().substring(0, 10) == iso ? date : null;
-    }
-
-    const monthMap = {
-      'jan': 1,
-      'feb': 2,
-      'mar': 3,
-      'apr': 4,
-      'may': 5,
-      'jun': 6,
-      'jul': 7,
-      'aug': 8,
-      'sep': 9,
-      'oct': 10,
-      'nov': 11,
-      'dec': 12,
-    };
-
-    final match = RegExp(r'(\d{1,2})\s+([a-zA-Z]{3})\s+(\d{4})')
-        .firstMatch(trimmed);
-    if (match != null) {
-      final day = int.tryParse(match.group(1)!) ?? 1;
-      final mon = monthMap[match.group(2)!.toLowerCase()];
-      if (mon == null) return null;
-      final yr = int.parse(match.group(3)!);
-      final date = DateTime.utc(yr, mon, day);
-      return date.month == mon && date.day == day ? date : null;
-    }
-    return null;
   }
 
   void _openFixture(BuildContext context, Fixture fixture) {

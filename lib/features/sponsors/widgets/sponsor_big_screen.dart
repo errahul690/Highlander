@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 import 'package:Highlanders/features/sponsors/data/sponsors_repository.dart';
 import 'package:Highlanders/features/sponsors/widgets/sponsor_logo_strip.dart';
@@ -207,7 +208,7 @@ class _SponsorBigScreenState extends State<SponsorBigScreen>
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontFamily: 'Montserrat',
+                                    fontFamily: clubFontFamily,
                                     fontWeight: FontWeight.w900,
                                     fontSize: 24,
                                     letterSpacing: -1.1,

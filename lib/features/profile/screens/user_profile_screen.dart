@@ -1,5 +1,6 @@
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/core/theme/app_motion.dart';
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/profile/widgets/profile_identity_header.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
 
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
+import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
 
 import 'package:flutter/services.dart';
 
@@ -44,7 +46,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   static const _softAccent = Color(0xFFF8EAF0);
   static const _surface = Color(0xFFFAF9F8);
   static const _ink = Color(0xFF201D22);
-  static const _muted = Color(0xFF757078);
   static const _line = Color(0xFFEAE5E7);
   static const _gutter = 20.0;
   Color _pageSurface(BuildContext context) =>
@@ -55,10 +56,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       Theme.of(context).brightness == Brightness.dark
       ? const Color(0xFFF5F2F4)
       : _ink;
-  Color _pageMuted(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? const Color(0xFFB6ADB4)
-      : _muted;
   Color _pageLine(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
       ? const Color(0xFF373239)
@@ -73,6 +70,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   List<Map<String, dynamic>> _people = [];
   String? _peopleError;
   bool _peopleLoading = false, _saving = false;
+  final Set<String> _savingConnections = {};
+  final Set<String> _blockedConnections = {};
   int _listRequest = 0;
   Map get _person => _profile?['person'] as Map? ?? {};
   String get _name => (_person['full_name'] ?? 'Highlander').toString();
@@ -219,7 +218,19 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       final rows = await CommunityApi.instance.list(
         '/people/${widget.userId}/connections?relation=$section',
       );
-      if (mounted && request == _listRequest) setState(() => _people = rows);
+      if (!mounted || request != _listRequest) return;
+      if (rows.any((person) => person['isFollowing'] is! bool)) {
+        await _loadLegacyConnectionStates(rows);
+      }
+      if (mounted && request == _listRequest) {
+        setState(() {
+          _people = rows
+              .where(
+                (person) => !_blockedConnections.contains('${person['_id']}'),
+              )
+              .toList();
+        });
+      }
     } catch (_) {
       if (mounted && request == _listRequest) {
         setState(
@@ -230,6 +241,51 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       if (mounted && request == _listRequest) {
         setState(() => _peopleLoading = false);
       }
+    }
+  }
+
+  Future<void> _loadLegacyConnectionStates(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final api = CommunityApi.instance;
+    final ids = rows.map((person) => '${person['_id']}').toSet()
+      ..remove(Session.userId);
+    if (ids.isEmpty) return;
+
+    Future<Set<String>> matchingConnections(String relation) async {
+      const limit = 100;
+      final matches = <String>{};
+      for (var offset = 0; matches.length < ids.length; offset += limit) {
+        final page = await api.list(
+          '/people?relation=$relation&offset=$offset&limit=$limit',
+        );
+        matches.addAll(
+          page.map((person) => '${person['_id']}').where(ids.contains),
+        );
+        if (page.length < limit) break;
+      }
+      return matches;
+    }
+
+    Future<Set<String>> sentRequests() async {
+      final requests = await api.request('/follow-requests') as Map;
+      return {
+        for (final request in requests['sent'] as List)
+          '${request['person']['_id']}',
+      };
+    }
+
+    final [following, followers, pending] = await Future.wait([
+      matchingConnections('following'),
+      matchingConnections('followers'),
+      sentRequests(),
+    ]);
+    for (final person in rows) {
+      final id = '${person['_id']}';
+      person['isFollowing'] = following.contains(id);
+      person['followsMe'] = followers.contains(id);
+      person['followRequested'] =
+          !following.contains(id) && pending.contains(id);
     }
   }
 
@@ -265,6 +321,178 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _toggleConnection(Map<String, dynamic> person) async {
+    final id = '${person['_id']}';
+    if (_savingConnections.contains(id)) return;
+    setState(() => _savingConnections.add(id));
+    try {
+      final result = await CommunityApi.instance.request(
+        '/people/$id/follow',
+        method: 'PUT',
+        body: {
+          'following':
+              person['isFollowing'] != true &&
+              person['followRequested'] != true,
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        for (final row in _people) {
+          if ('${row['_id']}' == id) {
+            row['isFollowing'] = result['following'] == true;
+            row['followRequested'] = result['requested'] == true;
+          }
+        }
+      });
+      if (_peopleLoading) await _select(_section);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _savingConnections.remove(id));
+    }
+  }
+
+  Widget _connectionAction(Map<String, dynamic> person) {
+    final id = '${person['_id']}';
+    if (id == Session.userId || person['isFollowing'] is! bool) {
+      return const SizedBox.shrink();
+    }
+    final following = person['isFollowing'] == true;
+    final requested = person['followRequested'] == true;
+    final selected = following || requested;
+    final label = following
+        ? 'Following'
+        : requested
+        ? 'Requested'
+        : person['followsMe'] == true
+        ? 'Follow back'
+        : 'Follow';
+
+    return Tooltip(
+      message: following
+          ? 'Unfollow'
+          : requested
+          ? 'Cancel follow request'
+          : label,
+      child: TextButton(
+        onPressed: _savingConnections.contains(id)
+            ? null
+            : () => _toggleConnection(person),
+        style: TextButton.styleFrom(
+          foregroundColor: selected ? _red : Colors.white,
+          backgroundColor: selected ? const Color(0xFFFAEDF1) : _red,
+          minimumSize: const Size(76, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          shape: const StadiumBorder(),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _blockUser(String id, String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Block $name?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _savingConnections.contains(id)) {
+      return;
+    }
+    setState(() => _savingConnections.add(id));
+    try {
+      final api = CommunityApi.instance;
+      final isProfileOwner = id == widget.userId;
+      final person = isProfileOwner
+          ? _person
+          : (await api.request('/people/$id/profile?limit=1'))['person'] as Map;
+      final email = person['email'] as String;
+      await api.request(
+        '/direct/block?email=${Uri.encodeComponent(email)}',
+        method: 'PUT',
+        body: {'blocked': true},
+      );
+      if (!mounted) return;
+      setState(() {
+        _blockedConnections.add(id);
+        _people.removeWhere((person) => '${person['_id']}' == id);
+      });
+      if (isProfileOwner) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$name blocked')),
+        );
+        if (!await Navigator.of(context).maybePop() && mounted) await _load();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _savingConnections.remove(id));
+    }
+  }
+
+  Widget _connectionMenu(Map<String, dynamic> person, String id, String name) {
+    final following = person['isFollowing'] == true;
+    final requested = person['followRequested'] == true;
+    return AppPopupMenu<String>(
+      tooltip: 'More options for $name',
+      enabled: !_savingConnections.contains(id),
+      buttonSize: 34,
+      icon: Transform.translate(
+        offset: const Offset(2, 0),
+        child: const Icon(Icons.more_vert, size: 20),
+      ),
+      onSelected: (value) {
+        if (value == 'profile') {
+          openUserProfile(context, id);
+        } else if (value == 'block') {
+          _blockUser(id, name);
+        } else {
+          _toggleConnection(person);
+        }
+      },
+      itemBuilder: (_) => [
+        AppMenuItem<String>(
+          value: 'profile',
+          label: 'View profile',
+          icon: Icons.person_outline,
+        ),
+        if (following || requested)
+          AppMenuItem<String>(
+            value: 'end-follow',
+            label: following ? 'Unfollow' : 'Cancel request',
+            icon: Icons.person_remove_outlined,
+            danger: true,
+          ),
+        AppMenuItem<String>(
+          value: 'block',
+          label: 'Block user',
+          icon: Icons.block,
+          danger: true,
+        ),
+      ],
+    );
   }
 
   Future<void> _chat() async {
@@ -348,7 +576,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
     return Wrap(
       alignment: WrapAlignment.end,
-      spacing: 8,
+      spacing: 4,
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -425,6 +653,26 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               ),
             ),
           ),
+        Material(
+          color: Colors.white,
+          shape: const StadiumBorder(),
+          child: AppPopupMenu<String>(
+            key: const ValueKey('user-profile-menu'),
+            tooltip: 'More options for $_name',
+            enabled: !_savingConnections.contains(widget.userId),
+            buttonSize: 36,
+            icon: const Icon(Icons.more_vert, size: 20, color: actionInk),
+            onSelected: (_) => _blockUser(widget.userId, _name),
+            itemBuilder: (_) => [
+              AppMenuItem<String>(
+                value: 'block',
+                label: 'Block user',
+                icon: Icons.block,
+                danger: true,
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -456,7 +704,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           'Recent posts',
           style: TextStyle(
             color: _pageInk(context),
-            fontFamily: 'Gilroy',
+            fontFamily: clubFontFamily,
             fontSize: 18,
             fontWeight: FontWeight.w600,
           ),
@@ -503,7 +751,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
             child: Text(
               title,
               style: TextStyle(
-                fontFamily: 'Manrope',
+                fontFamily: clubFontFamily,
                 fontSize: 12.5,
                 height: 1.32,
                 fontWeight: FontWeight.w600,
@@ -600,10 +848,10 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
     return SliverList.separated(
       itemCount: _people.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 7),
       itemBuilder: (context, index) {
         final person = _people[index];
-        final city = (person['city'] ?? '').toString().trim();
+        final name = '${person['full_name'] ?? 'Highlander'}';
         final id = '${person['_id']}';
 
         return Material(
@@ -613,45 +861,43 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               : Colors.white,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             side: BorderSide(color: _pageLine(context)),
           ),
-          child: ListTile(
-            horizontalTitleGap: 10,
-            minVerticalPadding: 8,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            leading: _avatar(person, 19),
-            title: Text(
-              '${person['full_name'] ?? 'Highlander'}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: _pageInk(context),
-                fontFamily: 'Gilroy',
-                fontSize: 15,
-                height: 1.15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            subtitle: city.isEmpty
-                ? null
-                : Text(
-                    city,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: _pageMuted(context),
-                      fontFamily: 'Manrope',
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+            child: Row(
+              children: [
+                InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => openUserProfile(context, id),
+                  child: _avatar(person, 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    onTap: () => openUserProfile(context, id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _pageInk(context),
+                          fontFamily: clubFontFamily,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
-            trailing: const Icon(
-              Icons.chevron_right_rounded,
-              size: 19,
-              color: _red,
+                ),
+                const SizedBox(width: 8),
+                _connectionAction(person),
+                if (id != Session.userId) _connectionMenu(person, id, name),
+              ],
             ),
-            onTap: () => openUserProfile(context, id),
           ),
         );
       },
@@ -722,7 +968,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: _pageInk(context),
-                          fontFamily: 'Gilroy',
+                          fontFamily: clubFontFamily,
                           fontSize: 22,
                           height: 1.2,
                           fontWeight: FontWeight.w700,

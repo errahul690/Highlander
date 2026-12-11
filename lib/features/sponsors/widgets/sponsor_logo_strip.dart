@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/features/sponsors/data/sponsors_repository.dart';
@@ -17,7 +18,7 @@ class SponsorLogo extends StatelessWidget {
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          fontFamily: 'Montserrat',
+          fontFamily: clubFontFamily,
           fontWeight: FontWeight.w900,
           color: Color(0xFF171923),
           fontSize: 16,

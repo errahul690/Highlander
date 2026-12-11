@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:flutter/material.dart';
 
@@ -292,7 +293,7 @@ class _JerseyIcon extends CustomPainter {
       text: TextSpan(
         text: number,
         style: const TextStyle(
-          fontFamily: 'Gilroy',
+          fontFamily: clubFontFamily,
           fontSize: 10,
           fontWeight: FontWeight.w700,
           color: PlayerScreen._red,

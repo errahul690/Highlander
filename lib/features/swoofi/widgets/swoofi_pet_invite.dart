@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:Highlanders/features/swoofi/data/swoofi_store_links.dart';
@@ -452,7 +453,7 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
                                                     SwoofiPetInvite.question
                                                         .substring(0, letters),
                                                     style: const TextStyle(
-                                                      fontFamily: 'SwoofiSans',
+                                                      fontFamily: clubFontFamily,
                                                       fontSize: 13,
                                                       height: 1.2,
                                                       fontWeight:
@@ -630,7 +631,7 @@ class _Offer extends StatelessWidget {
         const Text(
           'Find your people on Swoofi',
           style: TextStyle(
-            fontFamily: 'SwoofiSans',
+            fontFamily: clubFontFamily,
             fontSize: 23,
             height: 1.15,
             letterSpacing: -.8,
@@ -642,7 +643,7 @@ class _Offer extends StatelessWidget {
         const Text(
           'Meet fellow pet lovers and help street animals in your community.',
           style: TextStyle(
-            fontFamily: 'SwoofiSans',
+            fontFamily: clubFontFamily,
             fontSize: 14,
             height: 1.5,
             color: Color(0xFF7B747D),
@@ -712,7 +713,7 @@ class _StoreBadge extends StatelessWidget {
                   Text(
                     apple ? 'Download on the' : 'GET IT ON',
                     style: const TextStyle(
-                      fontFamily: 'SwoofiSans',
+                      fontFamily: clubFontFamily,
                       fontSize: 8,
                       height: 1.1,
                       color: Colors.white,
@@ -721,7 +722,7 @@ class _StoreBadge extends StatelessWidget {
                   Text(
                     apple ? 'App Store' : 'Google Play',
                     style: const TextStyle(
-                      fontFamily: 'SwoofiSans',
+                      fontFamily: clubFontFamily,
                       fontSize: 17,
                       height: 1.05,
                       letterSpacing: -.3,

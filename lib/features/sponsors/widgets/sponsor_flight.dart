@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/features/sponsors/data/sponsors_repository.dart';
@@ -162,7 +163,7 @@ class _Caption extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          fontFamily: 'Montserrat',
+          fontFamily: clubFontFamily,
           fontSize: 24,
           fontWeight: FontWeight.w900,
           letterSpacing: -1.1,

@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -282,7 +283,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                                     Text(
                                       'MEET THE',
                                       style: TextStyle(
-                                        fontFamily: 'Gilroy',
+                                        fontFamily: clubFontFamily,
                                         color: _muted,
                                         fontSize: 9,
                                         fontWeight: FontWeight.w700,
@@ -292,7 +293,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                                     Text(
                                       'UNITED',
                                       style: TextStyle(
-                                        fontFamily: 'Gilroy',
+                                        fontFamily: clubFontFamily,
                                         color: _red,
                                         fontSize: 26,
                                         height: 1.15,
@@ -400,7 +401,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                               child: Text(
                                 'SEE THE FULL SQUAD',
                                 style: TextStyle(
-                                  fontFamily: 'Gilroy',
+                                  fontFamily: clubFontFamily,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 11,
                                   letterSpacing: 1.5,
@@ -471,7 +472,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                 ],
               ),
               style: const TextStyle(
-                fontFamily: 'Gilroy',
+                fontFamily: clubFontFamily,
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
                 letterSpacing: .8,
@@ -504,7 +505,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                 key: ValueKey(_number(players[_index])),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Gilroy',
+                  fontFamily: clubFontFamily,
                   fontSize: math.min(
                     constraints.maxHeight * .64,
                     constraints.maxWidth * .65,
@@ -641,7 +642,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                       child: Text(
                         player.jerseyLabel,
                         style: const TextStyle(
-                          fontFamily: 'Gilroy',
+                          fontFamily: clubFontFamily,
                           fontSize: 34,
                           fontStyle: FontStyle.italic,
                           fontWeight: FontWeight.w900,
@@ -668,7 +669,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontFamily: 'Gilroy',
+                              fontFamily: clubFontFamily,
                               fontSize: 11,
                               letterSpacing: 2,
                               fontWeight: FontWeight.w600,
@@ -680,7 +681,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontFamily: 'Gilroy',
+                            fontFamily: clubFontFamily,
                             fontSize: 20,
                             height: 1.05,
                             fontWeight: FontWeight.w900,
@@ -693,7 +694,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontFamily: 'Gilroy',
+                            fontFamily: clubFontFamily,
                             fontSize: 10,
                             letterSpacing: 2,
                             fontWeight: FontWeight.w800,

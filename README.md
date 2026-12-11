@@ -3,6 +3,26 @@
 Flutter app for Android and iOS. Both platforms use the same Dart screens and API
 configuration in `.env`.
 
+## Typography
+
+Use Gilroy across the mobile UI. The shared `clubTheme` in
+[`theme.dart`](lib/core/theme/theme.dart) defines the following text roles.
+
+| Content | Theme style | Size | Weight |
+| --- | --- | ---: | ---: |
+| Screen and featured section titles, including NEUFC in Focus | `titleLarge` | 22 | 700 |
+| Card titles and subheadings | `titleMedium` / `titleSmall` | 17 / 15 | 600 |
+| Post and reading text | `bodyLarge` | 16 | 400 |
+| General UI text and captions | `bodyMedium` / `bodySmall` | 15 / 13 | 400 |
+| Buttons and secondary actions | `labelLarge` / `labelMedium` | 14 / 12 | 500 |
+| Compact metadata | `labelSmall` | 11 | 400 |
+
+Start with `Theme.of(context).textTheme` when building a screen. Use
+`copyWith` for emphasis or surface-specific colors. For rich text, set the
+role on the parent and let child spans inherit it. For custom-painted text
+or styles that require an explicit family, use `clubFontFamily`. Respect
+the device text scale and allow long labels to wrap where space permits.
+
 ## Source layout
 
 The app groups code by feature. `lib/main.dart` remains the Flutter entry point.

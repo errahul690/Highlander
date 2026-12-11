@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/core/theme/brand_colors.dart';
@@ -29,6 +30,7 @@ class AppPopupMenu<T> extends StatelessWidget {
       enabled: enabled,
       onSelected: onSelected,
       itemBuilder: itemBuilder,
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       icon: icon ?? const Icon(Icons.more_vert, size: 22),
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
@@ -114,7 +116,7 @@ class AppMenuRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Gilroy',
+              fontFamily: clubFontFamily,
               fontSize: 14,
               height: 1.25,
               fontWeight: FontWeight.w500,

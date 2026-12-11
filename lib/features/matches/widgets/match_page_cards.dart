@@ -907,7 +907,7 @@ class MatchPageRecentForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recent = fixtures
+    final completed = fixtures
         .where(
           (fixture) =>
               (isNorthEastClub(fixture.home) ||
@@ -915,10 +915,8 @@ class MatchPageRecentForm extends StatelessWidget {
               result.getMatchOutcome(fixture) !=
                   result.MatchOutcome.unavailable,
         )
-        .take(5)
-        .toList()
-        .reversed
-        .toList();
+        .toList()..sort(compareLatestFixtures);
+    final recent = completed.take(5).toList();
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
@@ -959,7 +957,7 @@ class MatchPageRecentForm extends StatelessWidget {
                   Expanded(
                     child: _chip(
                       recent[index],
-                      latest: index == recent.length - 1,
+                      latest: index == 0,
                     ),
                   ),
                 ],

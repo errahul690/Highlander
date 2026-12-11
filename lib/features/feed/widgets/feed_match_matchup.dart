@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/shared/models/club_content.dart';
@@ -28,7 +29,7 @@ class FeedMatchMatchup extends StatelessWidget {
             Text(
               fixture.played ? fixture.score : 'VS',
               style: const TextStyle(
-                fontFamily: 'Gilroy',
+                fontFamily: clubFontFamily,
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 color: Color(0xFF15263C),

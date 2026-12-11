@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:Highlanders/features/swoofi/data/swoofi_store_links.dart';
+import 'package:Highlanders/shared/widgets/web_view_typography.dart';
 
 /// The uploaded document owns its scrolling, layout and JavaScript animations.
 class SwoofiHtmlPage extends StatefulWidget {
@@ -43,8 +44,16 @@ class _SwoofiHtmlPageState extends State<SwoofiHtmlPage> {
             onPageStarted: (_) {
               if (mounted) setState(() => _loading = true);
             },
-            onPageFinished: (_) {
-              if (mounted) setState(() => _loading = false);
+            onPageFinished: (_) async {
+              final controller = _controller;
+              if (!mounted || controller == null) return;
+              try {
+                await applyWebViewTypography(controller);
+              } catch (_) {
+                // Keep the document usable if its bundled fonts cannot load.
+              }
+              if (!mounted) return;
+              setState(() => _loading = false);
               // Store links using target=_blank should use the app's URL opener.
               unawaited(
                 _controller?.runJavaScript('''

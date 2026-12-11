@@ -34,6 +34,7 @@ class SponsorCategoryMenu extends StatelessWidget {
     key: const ValueKey('sponsor-category-menu'),
     tooltip: 'Filter partners by category',
     onSelected: onSelected,
+    popUpAnimationStyle: AnimationStyle.noAnimation,
     color: Colors.white,
     surfaceTintColor: Colors.transparent,
     elevation: 12,

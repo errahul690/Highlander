@@ -29,6 +29,7 @@ class ChatMessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final deliveryStatus = deleted ? null : status;
     final receipt = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -66,7 +67,10 @@ class ChatMessageBubble extends StatelessWidget {
               color: Color(0xFF83808A),
             ),
           ),
-        if (status != null) ...[const SizedBox(width: 3), status!],
+        if (deliveryStatus != null) ...[
+          const SizedBox(width: 3),
+          deliveryStatus,
+        ],
       ],
     );
     return Align(
@@ -128,7 +132,7 @@ class ChatMessageBubble extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (leading != null) leading!,
+              if (!deleted && leading != null) leading!,
               if (text.isNotEmpty)
                 Wrap(
                   alignment: WrapAlignment.end,
@@ -159,14 +163,14 @@ class ChatMessageBubble extends StatelessWidget {
                             ],
                           )
                         : _messageText(),
-                    if (time.isNotEmpty || status != null)
+                    if (time.isNotEmpty || deliveryStatus != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 1),
                         child: receipt,
                       ),
                   ],
                 )
-              else if (time.isNotEmpty || status != null)
+              else if (time.isNotEmpty || deliveryStatus != null)
                 Align(
                   alignment: Alignment.centerRight,
                   widthFactor: 1,

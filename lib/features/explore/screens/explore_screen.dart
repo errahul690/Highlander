@@ -19,7 +19,6 @@ import 'package:Highlanders/core/session/session.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 import 'package:Highlanders/features/community/widgets/community_icons.dart';
 import 'package:Highlanders/features/explore/widgets/explore_quick_access.dart';
-import 'package:Highlanders/features/community/screens/community_screen.dart';
 import 'package:Highlanders/features/auth/screens/login_screen.dart';
 
 const _exploreIcons = <String, IconData>{
@@ -47,7 +46,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   ExploreRepository get _repository =>
       widget.repository ?? ExploreRepository.instance;
   late Map<String, dynamic> _config;
-  final _search = TextEditingController();
   StreamSubscription<Map<String, dynamic>>? _subscription;
   int _loadVersion = 0;
   bool _logoutBusy = false;
@@ -68,17 +66,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   void _applyConfig() {
     if (!mounted) return;
-    setState(() {
-      _config = _repository.current;
-      if (_config['showSearch'] == false) _search.clear();
-    });
+    setState(() => _config = _repository.current);
   }
 
   @override
   void dispose() {
     _repository.removeListener(_applyConfig);
     _subscription?.cancel();
-    _search.dispose();
     super.dispose();
   }
 
@@ -86,25 +80,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final version = ++_loadVersion;
     final config = await _repository.load();
     if (mounted && version == _loadVersion) {
-      setState(() {
-        _config = config;
-        if (_config['showSearch'] == false) {
-          _search.clear();
-        }
-      });
+      setState(() => _config = config);
     }
   }
 
   List<Map<String, dynamic>> _items(String field) {
     return (_config[field] as List? ?? [])
         .map((row) => Map<String, dynamic>.from(row as Map))
-        .where(
-          (row) =>
-              row['enabled'] != false &&
-              '${row['label']}'.toLowerCase().contains(
-                _search.text.trim().toLowerCase(),
-              ),
-        )
+        .where((row) => row['enabled'] != false)
         .toList();
   }
 
@@ -154,18 +137,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       return;
     }
     await openAppDestination(context, link);
-  }
-
-  void _searchPeople() {
-    final query = _search.text.trim();
-    if (query.isEmpty) {
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CommunityPeopleScreen(initialQuery: query),
-      ),
-    );
   }
 
   Future<void> _confirmDeleteAccount(BuildContext context) async {
@@ -485,47 +456,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 bottom: MediaQuery.paddingOf(context).bottom + 26,
               ),
               children: [
-                if (_config['showSearch'] != false)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    child: TextField(
-                      controller: _search,
-                      textInputAction: TextInputAction.search,
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (_) => _searchPeople(),
-                      decoration: InputDecoration(
-                        hintText: _text('searchPlaceholder'),
-                        prefixIcon: Icon(Icons.search, color: muted),
-                        hintStyle: TextStyle(color: muted, fontSize: 15),
-                        filled: true,
-                        fillColor: _tone('search', const Color(0xFFF1EEEA)),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (_search.text.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: TextButton.icon(
-                      onPressed: _searchPeople,
-                      icon: const Icon(Icons.person_search_outlined),
-                      label: const Text('Search people'),
-                    ),
-                  ),
                 if (_repository.hasError)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -535,12 +465,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ),
                   ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    14,
-                    _config['showSearch'] == false ? 14 : 0,
-                    14,
-                    10,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -655,17 +580,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           ],
                         ],
                       ),
-                    ),
-                  ),
-                if (cards.isEmpty &&
-                    quick.isEmpty &&
-                    links.isEmpty &&
-                    _search.text.isNotEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'No matches found.',
-                      textAlign: TextAlign.center,
                     ),
                   ),
                 if (_config['showLogout'] != false)

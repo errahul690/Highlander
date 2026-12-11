@@ -10,9 +10,10 @@ class CityField extends StatefulWidget {
     required this.controller,
     this.readOnly = false,
     this.decoration,
+    this.autofocus = false,
   });
   final TextEditingController controller;
-  final bool readOnly;
+  final bool readOnly, autofocus;
   final InputDecoration? decoration;
   @override
   State<CityField> createState() => _CityFieldState();
@@ -54,7 +55,7 @@ class _CityFieldState extends State<CityField> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      TextFormField(controller: widget.controller, readOnly: widget.readOnly, maxLength: 100, textCapitalization: TextCapitalization.words,
+      TextFormField(controller: widget.controller, readOnly: widget.readOnly, autofocus: widget.autofocus, maxLength: 100, textCapitalization: TextCapitalization.words,
         style: const TextStyle(color: clubInk, fontSize: 16, fontWeight: FontWeight.w600), onChanged: _changed,
         decoration: (widget.decoration ?? const InputDecoration(
           hintText: 'Search your city',

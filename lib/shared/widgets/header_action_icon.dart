@@ -68,28 +68,6 @@ class _ClubHeaderIconState extends State<ClubHeaderIcon>
       final swing = unread
           ? math.sin(bellPhase * 6 * math.pi) * (1 - bellPhase) * .20
           : 0.0;
-      final isSupport = widget.icon == Icons.support_agent_rounded;
-      final glyph = isSupport
-          ? ClipRect(
-              child: ColorFiltered(
-                // Use the green channel as an alpha mask for the white artwork.
-                colorFilter: const ColorFilter.matrix([
-                  0, 0, 0, 0, 255, // Red
-                  0, 0, 0, 0, 255, // Green
-                  0, 0, 0, 0, 255, // Blue
-                  0, 1.13, 0, 0, -25, // Alpha
-                ]),
-                child: Image.asset(
-                  'assets/images/helpdesk.gif',
-                  width: 24,
-                  height: 24,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  excludeFromSemantics: true,
-                ),
-              ),
-            )
-          : Icon(widget.icon, size: 22, color: Colors.white);
       return Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.center,
@@ -102,8 +80,8 @@ class _ClubHeaderIconState extends State<ClubHeaderIcon>
                 angle: swing,
                 alignment: Alignment.topCenter,
                 child: Transform.scale(
-                  scale: isSupport ? 1 + pulse * .02 : 1 + pulse * .08,
-                  child: glyph,
+                  scale: 1 + pulse * .08,
+                  child: Icon(widget.icon, size: 22, color: Colors.white),
                 ),
               ),
             ),

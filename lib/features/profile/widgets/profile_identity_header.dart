@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/core/theme/app_motion.dart';
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/features/profile/widgets/profile_cover.dart';
 
 /// Shared cover and identity layout for personal and public profiles.
@@ -18,11 +19,15 @@ class ProfileIdentityHeader extends StatelessWidget {
     required this.avatarBuilder,
     required this.actions,
     this.coverAction,
+    this.onSubtitleTap,
   });
 
   final String name, subtitle, cover;
   final IconData subtitleIcon;
   final bool hasLocation;
+
+  /// Makes the subtitle a call to action, e.g. "Add location" on your own profile.
+  final VoidCallback? onSubtitleTap;
   final Key coverKey;
   final ScrollController scroll;
   final double inset;
@@ -281,7 +286,7 @@ class ProfileIdentityHeader extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: ink(context),
-          fontFamily: 'Gilroy',
+          fontFamily: clubFontFamily,
           fontSize: 22,
           height: 1.15,
           fontWeight: FontWeight.w600,
@@ -297,11 +302,58 @@ class ProfileIdentityHeader extends StatelessWidget {
     required IconData icon,
     required bool isLocation,
   }) {
+    final action = onSubtitleTap;
+    if (action != null) {
+      final actionColor = Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFFF5A4BC)
+          : _red;
+      return Semantics(
+        button: true,
+        child: GestureDetector(
+          key: const ValueKey('profile-add-location'),
+          onTap: action,
+          // Same metrics as the city row, so nothing shifts when a city is added.
+          behavior: HitTestBehavior.opaque,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Transform.translate(
+                offset: const Offset(0, -1),
+                child: Icon(icon, size: 14, color: actionColor),
+              ),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: actionColor,
+                    fontFamily: clubFontFamily,
+                    fontSize: 13,
+                    height: 1.35,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final secondary = muted(context);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: 15, color: isLocation ? _red : secondary),
-        SizedBox(width: isLocation ? 3 : 5),
+        if (isLocation)
+          Transform.translate(
+            offset: const Offset(0, -1),
+            child: Icon(icon, size: 14, color: _red),
+          )
+        else
+          Icon(icon, size: 15, color: secondary),
+        SizedBox(width: isLocation ? 2 : 5),
         Expanded(
           child: Text(
             text,
@@ -309,7 +361,7 @@ class ProfileIdentityHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: secondary,
-              fontFamily: 'Manrope',
+              fontFamily: clubFontFamily,
               fontSize: 13,
               height: 1.35,
               fontWeight: FontWeight.w400,
@@ -426,7 +478,7 @@ class ProfileStatsBar extends StatelessWidget {
                                     color: selected == section
                                         ? activeInk
                                         : ProfileIdentityHeader.muted(context),
-                                    fontFamily: 'Manrope',
+                                    fontFamily: clubFontFamily,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w400,
                                     letterSpacing: .08,
@@ -445,7 +497,7 @@ class ProfileStatsBar extends StatelessWidget {
                                     color: selected == section
                                         ? activeInk
                                         : ProfileIdentityHeader.ink(context),
-                                    fontFamily: 'Manrope',
+                                    fontFamily: clubFontFamily,
                                     fontSize: 20,
                                     fontWeight: FontWeight.w600,
                                     height: 1.12,

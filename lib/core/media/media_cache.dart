@@ -39,8 +39,8 @@ class MediaCache {
     _bytes.clear();
     _memoryBytes = 0;
     _requests.clear();
-    generation.value++;
     unawaited(_storage.clear());
+    generation.value++;
   }
 
   Uint8List? bytesFor(String url) {
