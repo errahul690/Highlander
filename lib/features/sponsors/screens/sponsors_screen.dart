@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 import 'package:Highlanders/core/network/realtime_client.dart';
 import 'package:Highlanders/features/sponsors/data/sponsors_repository.dart';
@@ -317,7 +318,7 @@ class _SponsorsScreenState extends State<SponsorsScreen>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Gilroy',
+                      fontFamily: clubFontFamily,
                       color: Colors.white,
                       fontSize: 20,
                       fontWeight: FontWeight.w900,

@@ -284,6 +284,7 @@ class HighlanderCareChat extends StatelessWidget {
   Widget _messageBubble(Map<String, dynamic> message) => CareMessageBubble(
     key: ValueKey('chat-message-${message['_id'] ?? message['id']}'),
     own: message['senderEmail'] == Session.email,
+    deleted: message['deletedAt'] != null,
     time: messageTimeLabel(message),
     starred: message['starred'] == true && message['deletedAt'] == null,
     edited: message['editedAt'] != null && message['deletedAt'] == null,
@@ -548,6 +549,7 @@ class CareMessageBubble extends StatelessWidget {
     required this.own,
     required this.child,
     this.text = '',
+    this.deleted = false,
     this.time = '',
     this.status,
     this.starred = false,
@@ -555,7 +557,7 @@ class CareMessageBubble extends StatelessWidget {
     this.searchQuery = '',
   });
   final bool own;
-  final bool starred, edited;
+  final bool starred, edited, deleted;
   final String searchQuery;
   final Widget child;
   final String text, time;
@@ -565,6 +567,7 @@ class CareMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) => ChatMessageBubble(
     own: own,
     text: text,
+    deleted: deleted,
     leading: child,
     time: time,
     status: status,

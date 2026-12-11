@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:Highlanders/shared/widgets/club_header.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/feed/widgets/feed_match_sections.dart';
+import 'package:Highlanders/features/feed/widgets/feed_matchday_stories.dart';
 import 'package:Highlanders/shared/data/club_repository.dart';
 import 'package:Highlanders/shared/models/club_content.dart';
 
@@ -57,13 +58,17 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
   late final http.Client _client;
   late final PostPager _pager;
   late Future<ClubContent> _clubContent;
-  int _recentAfter = 2;
   int _focusAfter = 2;
+  int _recentResultsSectionNumber = 2;
+  bool _showRecentResults = true;
+  int _matchdayStoriesSectionNumber = 4;
+  bool _showMatchdayStories = true;
   FeedFocusRepository? _focus;
   late Future<void> _initialPosts;
   late Future<void> _initialFocus;
   Future<void>? _preparing;
   bool _preparedOnce = false;
+  Timer? _settingsPoll;
 
   @override
   void initState() {
@@ -72,14 +77,24 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     _pager = PostPager(_fetchPage)..addListener(_pageChanged);
     _clubContent = (widget.clubRepository ?? ClubRepository.instance).load();
     _focus = FeedFocusRepository.instance;
-    _recentAfter = _focus!.recentAfterPosts;
     _focusAfter = _focus!.focusAfterPosts;
+    _recentResultsSectionNumber = _focus!.recentResultsSectionNumber;
+    _showRecentResults = _focus!.showRecentResults;
+    _matchdayStoriesSectionNumber =
+        _focus!.matchdayStoriesSectionNumber;
+    _showMatchdayStories = _focus!.showMatchdayStories;
     _focus!.addListener(_onFocus);
     _initialFocus = _focus!.load();
     unawaited(_initialFocus);
     WidgetsBinding.instance.addObserver(this);
     _initialPosts = _loadPosts();
     unawaited(_initialPosts);
+    _settingsPoll = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) {
+        if (mounted) unawaited(_focus?.load(forceRefresh: true));
+      },
+    );
     _subscription = RealtimeClient.instance.settingsChanges.listen((event) {
       if (event['resource'] == 'post-visibility') {
         FeedStartup.discardPosts();
@@ -98,7 +113,27 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
         _loadPosts();
       }
       if (['all', 'feed-focus', 'recent-results'].contains(event['resource'])) {
-        unawaited(_focus?.load());
+        if (event['resource'] == 'recent-results') {
+          _focus?.applyRecentResultsUpdate(event);
+          final showValue =
+              event['showRecentResults'] ?? event['show_recent_results'];
+          final sectionValue =
+              event['recentResultsSectionNumber'] ??
+              event['recent_results_section_number'];
+          if (mounted) {
+            setState(() {
+              if (showValue is bool) {
+                _showRecentResults = showValue;
+              }
+              if (sectionValue is int &&
+                  sectionValue >= 1 &&
+                  sectionValue <= 30) {
+                _recentResultsSectionNumber = sectionValue;
+              }
+            });
+          }
+        }
+        unawaited(_focus?.load(forceRefresh: true));
       }
       if ([
         'all',
@@ -106,6 +141,26 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
         'knockoutMatches',
         'matches',
       ].contains(event['resource'])) {
+        if (event['resource'] == 'feed-match') {
+          _focus?.applyMatchdayStoriesUpdate(event);
+          final showValue =
+              event['showMatchdayStories'] ??
+              event['show_matchday_stories'];
+          final sectionValue =
+              event['matchdayStoriesSectionNumber'] ??
+              event['matchday_stories_section_number'];
+          if (mounted) {
+            setState(() {
+              if (showValue is bool) _showMatchdayStories = showValue;
+              if (sectionValue is int &&
+                  sectionValue >= 1 &&
+                  sectionValue <= 30) {
+                _matchdayStoriesSectionNumber = sectionValue;
+              }
+            });
+          }
+          unawaited(_focus?.load(forceRefresh: true));
+        }
         final club = (widget.clubRepository ?? ClubRepository.instance).load(
           forceRefresh: true,
         );
@@ -121,12 +176,25 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
   }
 
   void _onFocus() {
-    final recent = _focus?.recentAfterPosts ?? 2;
     final focus = _focus?.focusAfterPosts ?? 2;
-    if (mounted && (recent != _recentAfter || focus != _focusAfter)) {
+    final recentSectionNumber =
+        _focus?.recentResultsSectionNumber ?? 2;
+    final matchdaySectionNumber =
+        _focus?.matchdayStoriesSectionNumber ?? 4;
+    final showRecentResults = _focus?.showRecentResults ?? true;
+    final showMatchdayStories = _focus?.showMatchdayStories ?? true;
+    if (mounted &&
+        (focus != _focusAfter ||
+            recentSectionNumber != _recentResultsSectionNumber ||
+            showRecentResults != _showRecentResults ||
+            matchdaySectionNumber != _matchdayStoriesSectionNumber ||
+            showMatchdayStories != _showMatchdayStories)) {
       setState(() {
-        _recentAfter = recent;
         _focusAfter = focus;
+        _recentResultsSectionNumber = recentSectionNumber;
+        _showRecentResults = showRecentResults;
+        _matchdayStoriesSectionNumber = matchdaySectionNumber;
+        _showMatchdayStories = showMatchdayStories;
       });
     }
   }
@@ -224,11 +292,15 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_focus?.load(forceRefresh: true));
+      _refresh();
+    }
   }
 
   @override
   void dispose() {
+    _settingsPoll?.cancel();
     _focus?.removeListener(_onFocus);
     _pager.dispose();
     _subscription?.cancel();
@@ -267,27 +339,76 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                   emptyLoading: const StartupLoader(),
                   inserts: [
                     PostListInsert(
-                      afterPosts: _recentAfter,
-                      child: RecentResultsSection(content: _clubContent),
-                    ),
-                    PostListInsert(
                       afterPosts: _focusAfter,
                       child: const FeedGalleryFocus(),
                     ),
                   ],
                   padding: EdgeInsets.fromLTRB(
                     18,
-                    6,
+                    0,
                     18,
                     MediaQuery.paddingOf(context).bottom + 20,
                   ),
-                  header: [
-                    const AppQuickLinks(),
-                    const AppFeedBanners(padding: EdgeInsets.only(top: 6)),
-                    const SizedBox(height: 6),
-                    FeedMatchFeature(content: _clubContent, now: widget.now),
-                    const AppFeedMarquee(key: ValueKey('feed-announcements')),
-                    const AppFeedPoll(),
+                  beforeHeader: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_showRecentResults &&
+                                _recentResultsSectionNumber == 1)
+                              RecentResultsSection(
+                                key: const ValueKey('recent-results-section'),
+                                content: _clubContent,
+                              ),
+                            if (_showMatchdayStories &&
+                                _matchdayStoriesSectionNumber == 1)
+                              FeedMatchdayStories(content: _clubContent),
+                            const AppQuickLinks(),
+                            if (_showRecentResults &&
+                                _recentResultsSectionNumber == 2)
+                              RecentResultsSection(
+                                key: const ValueKey('recent-results-section'),
+                                content: _clubContent,
+                              ),
+                            if (_showMatchdayStories &&
+                                _matchdayStoriesSectionNumber == 2)
+                              FeedMatchdayStories(content: _clubContent),
+                            const AppFeedBanners(padding: EdgeInsets.only(top: 6)),
+                            const SizedBox(height: 6),
+                            if (_showRecentResults &&
+                                _recentResultsSectionNumber == 3)
+                              RecentResultsSection(
+                                key: const ValueKey('recent-results-section'),
+                                content: _clubContent,
+                              ),
+                            if (_showMatchdayStories &&
+                                _matchdayStoriesSectionNumber == 3)
+                              FeedMatchdayStories(content: _clubContent),
+                          ],
+                        ),
+                      ),
+                      if (_showMatchdayStories &&
+                          _matchdayStoriesSectionNumber >= 4)
+                        FeedMatchdayStories(content: _clubContent),
+                      if (_showRecentResults &&
+                          _recentResultsSectionNumber >= 4)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                          ),
+                          child: RecentResultsSection(
+                            key: const ValueKey('recent-results-section'),
+                            content: _clubContent,
+                          ),
+                        ),
+                    ],
+                  ),
+                  header: const [
+                    AppFeedMarquee(key: ValueKey('feed-announcements')),
+                    AppFeedPoll(),
                   ],
                 ),
               ),

@@ -76,7 +76,7 @@ class _CustomerSupportButtonState extends State<CustomerSupportButton> {
                 color: Colors.white,
               ),
             )
-          : const ClubHeaderIcon(icon: Icons.support_agent_rounded),
+          : const ClubHeaderIcon(icon: Icons.headset_mic_outlined),
     );
   }
 }

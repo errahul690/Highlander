@@ -13,8 +13,13 @@ import 'package:Highlanders/shared/widgets/story_html.dart';
 import 'package:Highlanders/features/matches/widgets/match_highlights_player.dart';
 
 class MatchPreviewScreen extends StatefulWidget {
-  const MatchPreviewScreen({super.key, required this.fixture});
+  const MatchPreviewScreen({
+    super.key,
+    required this.fixture,
+    this.allowSample = true,
+  });
   final Fixture fixture;
+  final bool allowSample;
   @override
   State<MatchPreviewScreen> createState() => _MatchPreviewScreenState();
 }
@@ -28,9 +33,10 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
   bool _home = true;
 
   bool get _usingSample =>
-      widget.fixture.previewContent.trim().isEmpty ||
-      (widget.fixture.details.homeLineup.isEmpty &&
-          widget.fixture.details.awayLineup.isEmpty);
+      widget.allowSample &&
+      (widget.fixture.previewContent.trim().isEmpty ||
+          (widget.fixture.details.homeLineup.isEmpty &&
+              widget.fixture.details.awayLineup.isEmpty));
 
   Fixture get fixture {
     final source = widget.fixture;
@@ -47,6 +53,7 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
           ? 'Indira Gandhi Athletic Stadium, Guwahati'
           : source.venue,
       round: source.round,
+      matchweek: source.matchweek,
       section: source.section,
       heading: league.isEmpty || league == 'Matchday'
           ? 'Indian Super League'

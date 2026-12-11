@@ -9,12 +9,18 @@ import 'package:Highlanders/core/network/realtime_client.dart';
 import 'package:Highlanders/core/session/session.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 import 'package:Highlanders/features/profile/widgets/change_email_sheet.dart';
+import 'package:Highlanders/core/network/network_read.dart'
+    show userFacingError;
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/city_field.dart';
 import 'package:Highlanders/shared/widgets/profile_form_header.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key});
+  const EditProfileScreen({super.key, this.focusCity = false});
+
+  /// Opens with the city field focused, from "Add location" on the profile.
+  final bool focusCity;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -456,20 +462,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile updated successfully! ✨'),
-          backgroundColor: Color(0xFF1E2229),
-          duration: Duration(seconds: 2),
-        ),
+      showAppSnackBar(
+        context,
+        title: 'Profile updated',
+        message: 'Your changes are saved.',
       );
 
       Navigator.pop(context, true);
     } catch (err) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        showAppSnackBar(
           context,
-        ).showSnackBar(SnackBar(content: Text('Could not save profile: $err')));
+          title: 'Could not save profile',
+          message: userFacingError(err),
+          tone: AppSnackBarTone.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -480,15 +487,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     padding: EdgeInsets.only(top: top, bottom: 7),
     child: Row(
       children: [
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: text == 'Gender' ? authRed : clubInk,
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: text == 'Gender' ? authRed : clubInk,
+            ),
           ),
         ),
-        const Spacer(),
         ?trailing,
       ],
     ),
@@ -519,274 +527,281 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           top: false,
           child: Form(
             key: _formKey,
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-              children: [
-                ProfileFormHeader(
-                  action: 'Edit',
-                  overlapCover: true,
-                  coverSource: Session.coverPhoto,
-                  coverPreview: _cover == null
-                      ? null
-                      : FileImage(File(_cover!.path)),
-                  onCoverTap: _saving || _uploadingPhoto ? null : _chooseCover,
-                  photoKey: const ValueKey('edit-profile-photo'),
-                  photoLabel: _profilePhoto.trim().isEmpty
-                      ? 'Add photo'
-                      : 'Change photo',
-                  onPhotoTap: _saving || _uploadingPhoto
-                      ? null
-                      : _showPhotoOptions,
-                  photo: _uploadingPhoto
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: authRed,
-                          ),
-                        )
-                      : _profilePhoto.trim().isEmpty
-                      ? ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _nameController,
-                          builder: (_, value, _) =>
-                              JerseyAvatarFallback(name: value.text),
-                        )
-                      : UserAvatar(
-                          image: _profilePhoto,
-                          name: _nameController.text,
-                          radius: 55,
-                          backgroundColor: const Color(0xFFFCE0E2),
-                          foregroundColor: authRed,
-                        ),
-                ),
-                _label('Full name', top: 4),
-                TextFormField(
-                  key: const ValueKey('edit-profile-field-Full Name *'),
-                  controller: _nameController,
-                  readOnly: _saving,
-                  maxLength: 100,
-                  textCapitalization: TextCapitalization.words,
-                  style: fieldStyle,
-                  decoration: _field(hint: 'Enter your full name')
-                      .copyWith(counterText: ''),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Enter your full name'
-                      : null,
-                ),
-                _label('Gender'),
-                Row(
-                  children: [
-                    for (final gender in ['Male', 'Female', 'Other']) ...[
-                      if (gender != 'Male') const SizedBox(width: 8),
-                      Expanded(
-                        child: ChoiceChip(
-                          label: SizedBox(
-                            width: double.infinity,
-                            child: Text(
-                              gender,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontWeight: _selectedGender == gender
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                fontSize: 15,
-                                color: _selectedGender == gender
-                                    ? authRed
-                                    : authMuted,
-                              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ProfileFormHeader(
+                    action: 'Edit',
+                    overlapCover: true,
+                    coverSource: Session.coverPhoto,
+                    coverPreview: _cover == null
+                        ? null
+                        : FileImage(File(_cover!.path)),
+                    onCoverTap: _saving || _uploadingPhoto
+                        ? null
+                        : _chooseCover,
+                    photoKey: const ValueKey('edit-profile-photo'),
+                    photoLabel: _profilePhoto.trim().isEmpty
+                        ? 'Add photo'
+                        : 'Change photo',
+                    onPhotoTap: _saving || _uploadingPhoto
+                        ? null
+                        : _showPhotoOptions,
+                    photo: _uploadingPhoto
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: authRed,
                             ),
+                          )
+                        : _profilePhoto.trim().isEmpty
+                        ? ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _nameController,
+                            builder: (_, value, _) =>
+                                JerseyAvatarFallback(name: value.text),
+                          )
+                        : UserAvatar(
+                            image: _profilePhoto,
+                            name: _nameController.text,
+                            radius: 55,
+                            backgroundColor: const Color(0xFFFCE0E2),
+                            foregroundColor: authRed,
                           ),
-                          showCheckmark: false,
-                          selected: _selectedGender == gender,
-                          selectedColor: const Color(0xFFFFF4F3),
-                          backgroundColor: Colors.white,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                          labelPadding: EdgeInsets.zero,
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          side: BorderSide(
-                            color: _selectedGender == gender
-                                ? authRed
-                                : const Color(0xFFE4E4E4),
-                            width: 1,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          onSelected: _saving
-                              ? null
-                              : (_) => setState(() => _selectedGender = gender),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                _label('Date of birth'),
-                TextFormField(
-                  controller: _dobController,
-                  readOnly: true,
-                  onTap: _saving ? null : _selectDob,
-                  style: fieldStyle,
-                  decoration: _field(
-                    hint: 'DD / MM / YYYY',
-                    suffix: const Icon(
-                      Icons.calendar_today_outlined,
-                      size: 18,
-                      color: Color(0xFF8A8F98),
-                    ),
                   ),
-                ),
-                _label(
-                  'Email address',
-                  trailing: TextButton(
-                    onPressed: _saving ? null : _changeEmail,
-                    style: TextButton.styleFrom(
-                      foregroundColor: authRed,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text(
-                      'Change email',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                  _label('Full name', top: 4),
+                  TextFormField(
+                    key: const ValueKey('edit-profile-field-Full Name *'),
+                    controller: _nameController,
+                    readOnly: _saving,
+                    maxLength: 100,
+                    textCapitalization: TextCapitalization.words,
+                    style: fieldStyle,
+                    decoration: _field(hint: 'Enter your full name')
+                        .copyWith(counterText: ''),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Enter your full name'
+                        : null,
                   ),
-                ),
-                TextFormField(
-                  key: const ValueKey('edit-profile-field-Email Address'),
-                  controller: _emailController,
-                  readOnly: true,
-                  style: fieldStyle,
-                  decoration:
-                      _field(
-                        suffix: _emailChange != null || !Session.emailVerified
-                            ? null
-                            : const Padding(
-                                padding: EdgeInsets.only(right: 12),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.check_circle,
-                                      color: Color(0xFF22A55A),
-                                      size: 15,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Verified',
-                                      style: TextStyle(
-                                        color: Color(0xFF22A55A),
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
+                  _label('Gender'),
+                  Row(
+                    children: [
+                      for (final gender in ['Male', 'Female', 'Other']) ...[
+                        if (gender != 'Male') const SizedBox(width: 8),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                gender,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: _selectedGender == gender
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  fontSize: 15,
+                                  color: _selectedGender == gender
+                                      ? authRed
+                                      : authMuted,
                                 ),
                               ),
-                      ).copyWith(
-                        fillColor: const Color(0xFFF0F1F3),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFE7E9ED),
+                            ),
+                            showCheckmark: false,
+                            selected: _selectedGender == gender,
+                            selectedColor: const Color(0xFFFFF4F3),
+                            backgroundColor: Colors.white,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            labelPadding: EdgeInsets.zero,
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            side: BorderSide(
+                              color: _selectedGender == gender
+                                  ? authRed
+                                  : const Color(0xFFE4E4E4),
+                              width: 1,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            onSelected: _saving
+                                ? null
+                                : (_) =>
+                                      setState(() => _selectedGender = gender),
                           ),
                         ),
-                        helperText: _emailChange == null
-                            ? null
-                            : 'OTP verified · Save to apply',
-                        helperStyle: const TextStyle(
-                          color: Color(0xFF22A55A),
+                      ],
+                    ],
+                  ),
+                  _label('Date of birth'),
+                  TextFormField(
+                    controller: _dobController,
+                    readOnly: true,
+                    onTap: _saving ? null : _selectDob,
+                    style: fieldStyle,
+                    decoration: _field(
+                      hint: 'DD / MM / YYYY',
+                      suffix: const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 18,
+                        color: Color(0xFF8A8F98),
+                      ),
+                    ),
+                  ),
+                  _label(
+                    'Email address',
+                    trailing: TextButton(
+                      onPressed: _saving ? null : _changeEmail,
+                      style: TextButton.styleFrom(
+                        foregroundColor: authRed,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'Change email',
+                        style: TextStyle(
                           fontSize: 12,
-                        ),
-                        suffixIconConstraints: const BoxConstraints(
-                          minWidth: 0,
-                          minHeight: 0,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                ),
-                _label('Mobile number'),
-                TextFormField(
-                  controller: _phoneController,
-                  readOnly: _saving,
-                  keyboardType: TextInputType.phone,
-                  maxLength: 10,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: fieldStyle,
-                  decoration: _field(hint: 'Enter mobile number').copyWith(
-                    counterText: '',
-                    prefixIcon: const Padding(
-                      padding: EdgeInsets.only(left: 12, right: 8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '+91',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: clubInk,
+                    ),
+                  ),
+                  TextFormField(
+                    key: const ValueKey('edit-profile-field-Email Address'),
+                    controller: _emailController,
+                    readOnly: true,
+                    style: fieldStyle,
+                    decoration:
+                        _field(
+                          suffix: _emailChange != null || !Session.emailVerified
+                              ? null
+                              : const Padding(
+                                  padding: EdgeInsets.only(right: 12),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle,
+                                        color: Color(0xFF22A55A),
+                                        size: 15,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Verified',
+                                        style: TextStyle(
+                                          color: Color(0xFF22A55A),
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ).copyWith(
+                          fillColor: const Color(0xFFF0F1F3),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE7E9ED),
                             ),
                           ),
-                          SizedBox(width: 12),
-                          SizedBox(
-                            width: 1,
-                            height: 24,
-                            child: ColoredBox(color: Color(0xFFC9CED8)),
+                          helperText: _emailChange == null
+                              ? null
+                              : 'OTP verified · Save to apply',
+                          helperStyle: const TextStyle(
+                            color: Color(0xFF22A55A),
+                            fontSize: 12,
                           ),
-                        ],
+                          suffixIconConstraints: const BoxConstraints(
+                            minWidth: 0,
+                            minHeight: 0,
+                          ),
+                        ),
+                  ),
+                  _label('Mobile number'),
+                  TextFormField(
+                    controller: _phoneController,
+                    readOnly: _saving,
+                    keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: fieldStyle,
+                    decoration: _field(hint: 'Enter mobile number').copyWith(
+                      counterText: '',
+                      prefixIcon: const Padding(
+                        padding: EdgeInsets.only(left: 12, right: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '+91',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: clubInk,
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            SizedBox(
+                              width: 1,
+                              height: 24,
+                              child: ColoredBox(color: Color(0xFFC9CED8)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 0,
+                        minHeight: 0,
                       ),
                     ),
-                    prefixIconConstraints: const BoxConstraints(
-                      minWidth: 0,
-                      minHeight: 0,
-                    ),
                   ),
-                ),
-                _label(
-                  'City',
-                  // trailing: const Text(
-                  //   'Optional',
-                  //   style: TextStyle(
-                  //     fontSize: 13,
-                  //     fontWeight: FontWeight.w500,
-                  //     color: Color(0xFF9AA1AD),
-                  //   ),
-                  // ),
-                ),
-                CityField(
-                  controller: _cityController,
-                  readOnly: _saving,
-                  decoration: _field(
-                    hint: 'Search for your city',
-                    suffix: const Icon(
-                      Icons.search_rounded,
-                      size: 22,
-                      color: authMuted,
-                    ),
+                  _label(
+                    'City',
+                    // trailing: const Text(
+                    //   'Optional',
+                    //   style: TextStyle(
+                    //     fontSize: 13,
+                    //     fontWeight: FontWeight.w500,
+                    //     color: Color(0xFF9AA1AD),
+                    //   ),
+                    // ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  style: authButtonStyle().copyWith(
-                    minimumSize: const WidgetStatePropertyAll(
-                      Size.fromHeight(52),
-                    ),
-                    textStyle: const WidgetStatePropertyAll(
-                      TextStyle(
-                        fontFamily: clubFontFamily,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                  CityField(
+                    controller: _cityController,
+                    readOnly: _saving,
+                    autofocus: widget.focusCity,
+                    decoration: _field(
+                      hint: 'Search for your city',
+                      suffix: const Icon(
+                        Icons.search_rounded,
+                        size: 22,
+                        color: authMuted,
                       ),
                     ),
                   ),
-                  onPressed: _saving || _uploadingPhoto ? null : _saveProfile,
-                  child: Text(
-                    _saving ? 'Saving Profile...' : 'Save Profile Changes',
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    style: authButtonStyle().copyWith(
+                      minimumSize: const WidgetStatePropertyAll(
+                        Size.fromHeight(52),
+                      ),
+                      textStyle: const WidgetStatePropertyAll(
+                        TextStyle(
+                          fontFamily: clubFontFamily,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    onPressed: _saving || _uploadingPhoto ? null : _saveProfile,
+                    child: Text(
+                      _saving ? 'Saving Profile...' : 'Save Profile Changes',
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

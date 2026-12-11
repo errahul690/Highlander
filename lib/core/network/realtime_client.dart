@@ -67,6 +67,7 @@ class RealtimeClient with WidgetsBindingObserver {
           'matches',
           'feed-match',
           'feed-focus',
+          'recent-results',
           'support-hub',
           'feed-refresh',
           'knockoutMatches',

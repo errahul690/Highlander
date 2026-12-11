@@ -263,6 +263,7 @@ class Fixture {
     required this.venue,
     required this.round,
     required this.section,
+    this.matchweek,
     this.previousMatchDate = '',
     this.previousMatchTime = '',
     this.homeScore,
@@ -292,6 +293,8 @@ class Fixture {
     this.liveOverlay,
     this.previewThumbnail = '',
     this.reportThumbnail = '',
+    this.homeReportThumbnail = '',
+    this.featuredImage = '',
     this.previewTitle = '',
     this.previewDescription = '',
     this.previewContent = '',
@@ -314,7 +317,15 @@ class Fixture {
   final String previousMatchTime;
   final String venue;
   final String round;
+
+  /// League matchweek set in admin ("Matchweek (MW)"), e.g. 5 shows as MW05.
+  final int? matchweek;
   final String section;
+
+  /// Short round label, as on the website: "MW5" when a matchweek is set,
+  /// otherwise the round name.
+  String get matchweekLabel =>
+      matchweek != null ? 'MW$matchweek' : round.trim();
   final int? homeScore;
   final int? awayScore;
   final String homeScoreText;
@@ -344,6 +355,7 @@ class Fixture {
   final List<MatchLink> previewVideos;
   final List<MatchLink> videos, links;
   final String feedThumbnail, liveThumbnail, previewThumbnail, reportThumbnail;
+  final String homeReportThumbnail, featuredImage;
   final double? liveOverlay;
   final bool showPreview, showReport;
   final String previewTitle,

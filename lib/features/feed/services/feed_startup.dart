@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:Highlanders/features/feed/data/app_banners_repository.dart';
 import 'package:Highlanders/features/feed/data/app_marquee_repository.dart';
+import 'package:Highlanders/features/feed/data/matchday_stories.dart';
 import 'package:Highlanders/features/polls/data/app_poll_repository.dart';
 import 'package:Highlanders/features/settings/data/app_settings_repository.dart';
 import 'package:Highlanders/shared/data/club_repository.dart';
@@ -33,6 +34,7 @@ class FeedStartup {
     List<Map<String, dynamic>> posts, {
     DateTime? now,
   }) async {
+    _prefetchMatchdayPhotos(content);
     final selected = selectFeedMatch(
       content.fixtures,
       now ?? DateTime.now(),
@@ -154,6 +156,7 @@ class FeedStartup {
   static Future<void> _prepareMatchLogos() async {
     try {
       final content = await ClubRepository.instance.load();
+      _prefetchMatchdayPhotos(content);
       final selected = selectFeedMatch(
         content.fixtures,
         DateTime.now(),
@@ -170,6 +173,15 @@ class FeedStartup {
         urls.where((url) => !url.startsWith('assets/')),
       );
     } catch (_) {}
+  }
+
+  static void _prefetchMatchdayPhotos(ClubContent content) {
+    if (!FeedFocusRepository.instance.showMatchdayStories) return;
+    final photos = buildMatchdayStories(content.fixtures)
+        .take(2)
+        .map((story) => story.photoUrl)
+        .where((url) => url.isNotEmpty && !url.startsWith('assets/'));
+    unawaited(MediaCache.instance.prefetch(photos));
   }
 
   static void warm(Future<void> sessionReady) {

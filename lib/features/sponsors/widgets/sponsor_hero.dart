@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 /// Editorial headline. The full line is always laid out, so typing never
@@ -246,7 +247,7 @@ class _SponsorHeroState extends State<SponsorHero>
 }
 
 const _style = TextStyle(
-  fontFamily: 'Montserrat',
+  fontFamily: clubFontFamily,
   fontStyle: FontStyle.italic,
   fontWeight: FontWeight.w900,
   fontSize: 30,

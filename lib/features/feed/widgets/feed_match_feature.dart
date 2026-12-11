@@ -2,10 +2,10 @@ import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/shared/widgets/story_html.dart';
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import 'package:Highlanders/shared/data/club_repository.dart';
 import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/features/matches/utils/feed_match_schedule.dart';
 import 'package:Highlanders/shared/models/club_content.dart';
@@ -60,7 +60,7 @@ class _FeedMatchFeatureState extends State<FeedMatchFeature> {
       if (phase == FeedMatchPhase.report) {
         return FeedMatchReportCard(
           fixture: f,
-          background: _AdminMatchThumbnail(
+          background: MatchStoryThumbnail(
             url: f.reportThumbnail,
             fallback: 'assets/images/match-report-background.png',
           ),
@@ -76,7 +76,7 @@ class _FeedMatchFeatureState extends State<FeedMatchFeature> {
         phase,
         content.defaultMatchThumbnail,
       );
-      final image = _AdminMatchThumbnail(
+      final image = MatchStoryThumbnail(
         url: thumbnail,
         fallback: phase == FeedMatchPhase.live
             ? 'assets/images/matchday_live_default.png'
@@ -96,7 +96,7 @@ class _FeedMatchFeatureState extends State<FeedMatchFeature> {
       if (phase == FeedMatchPhase.preview) {
         return _BeforeKickoffCard(
           fixture: f,
-          image: _AdminMatchThumbnail(
+          image: MatchStoryThumbnail(
             url: f.previewThumbnail.isNotEmpty
                 ? f.previewThumbnail
                 : 'assets/images/before_kickoff_default.png',
@@ -591,42 +591,106 @@ class _LiveTeam extends StatelessWidget {
   );
 }
 
-class _AdminMatchThumbnail extends StatelessWidget {
-  const _AdminMatchThumbnail({required this.url, required this.fallback});
+class MatchStoryThumbnail extends StatefulWidget {
+  const MatchStoryThumbnail({
+    super.key,
+    required this.url,
+    required this.fallback,
+    this.cache,
+  });
+
   final String url, fallback;
-  Widget _empty() => const ColoredBox(color: Color(0xFF33483F));
-  Widget _image(String source, Widget Function() failed) {
-    if (source.startsWith('assets/')) {
-      return Image.asset(
-        source,
-        fit: BoxFit.cover,
-        errorBuilder: (_, error, stack) => failed(),
+  final MediaCache? cache;
+
+  @override
+  State<MatchStoryThumbnail> createState() => _MatchStoryThumbnailState();
+}
+
+class _MatchStoryThumbnailState extends State<MatchStoryThumbnail> {
+  MediaCache get _cache => widget.cache ?? MediaCache.instance;
+  Future<Uint8List?>? _photo;
+  static const _empty = ColoredBox(color: Color(0xFF33483F));
+
+  @override
+  void initState() {
+    super.initState();
+    _cache.generation.addListener(_reload);
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant MatchStoryThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cache != widget.cache) {
+      (oldWidget.cache ?? MediaCache.instance).generation.removeListener(
+        _reload,
       );
+      _cache.generation.addListener(_reload);
     }
-    final bytes = MediaCache.instance.bytesFor(source);
-    if (bytes != null) {
-      return Image.memory(
-        bytes,
-        fit: BoxFit.cover,
-        errorBuilder: (_, error, stack) => failed(),
-      );
+    if (oldWidget.url != widget.url || oldWidget.cache != widget.cache) {
+      _load();
     }
-    return Image.network(
-      ClubRepository.mediaUrl(source),
-      key: ValueKey(
-        'match-thumb-$source-${MediaCache.instance.generation.value}',
-      ),
-      fit: BoxFit.cover,
-      errorBuilder: (_, error, stack) => failed(),
+  }
+
+  @override
+  void dispose() {
+    _cache.generation.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() => setState(_load);
+
+  void _load() {
+    final url = widget.url;
+    _photo = url.isEmpty || url.startsWith('assets/')
+        ? null
+        : _cache.ensure(url);
+  }
+
+  Widget _asset(String path, Widget fallback) => Image.asset(
+    path,
+    fit: BoxFit.cover,
+    errorBuilder: (_, error, stack) => fallback,
+  );
+
+  Widget _placeholder() => widget.fallback.startsWith('assets/')
+      ? _asset(widget.fallback, _empty)
+      : _empty;
+
+  Widget _fallback() {
+    if (widget.fallback.isEmpty || widget.fallback == widget.url) return _empty;
+    if (widget.fallback.startsWith('assets/')) return _placeholder();
+    return MatchStoryThumbnail(
+      url: widget.fallback,
+      fallback: '',
+      cache: _cache,
     );
   }
 
-  Widget _fallback() => fallback.isNotEmpty && fallback != url
-      ? _image(fallback, _empty)
-      : _empty();
   @override
   Widget build(BuildContext context) {
+    final url = widget.url;
     if (url.isEmpty) return _fallback();
-    return _image(url, _fallback);
+    if (url.startsWith('assets/')) return _asset(url, _fallback());
+    return FutureBuilder<Uint8List?>(
+      key: ValueKey((url, _cache, _cache.generation.value)),
+      future: _photo,
+      initialData: _cache.bytesFor(url),
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes == null) {
+          return snapshot.connectionState == ConnectionState.done
+              ? _fallback()
+              : _placeholder();
+        }
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          frameBuilder: (_, child, frame, synchronouslyLoaded) =>
+              synchronouslyLoaded || frame != null ? child : _placeholder(),
+          errorBuilder: (_, error, stack) => _fallback(),
+        );
+      },
+    );
   }
 }

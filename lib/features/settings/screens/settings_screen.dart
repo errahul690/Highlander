@@ -11,6 +11,7 @@ import 'package:Highlanders/features/auth/data/otp_api.dart';
 import 'package:Highlanders/features/feed/data/feed_store.dart';
 import 'package:Highlanders/core/notifications/message_alerts.dart';
 import 'package:Highlanders/features/settings/services/legal_documents.dart';
+import 'package:Highlanders/features/settings/screens/blocked_users_screen.dart';
 import 'package:Highlanders/features/chat/screens/chat_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/follow_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/follow_requests_screen.dart';
@@ -61,6 +62,13 @@ class SettingsScreen extends StatelessWidget {
             title: 'Follow Requests',
             subtitle: 'Pending requests from other fans',
             onTap: () => _open(context, const FollowRequestsScreen()),
+          ),
+          _SettingsTile(
+            icon: Icons.block,
+            iconColor: brandAccent,
+            title: 'Blocked users',
+            subtitle: 'Manage accounts you’ve blocked',
+            onTap: () => _open(context, const BlockedUsersScreen()),
           ),
 
           const SizedBox(height: 24),

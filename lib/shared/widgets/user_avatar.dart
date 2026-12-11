@@ -142,7 +142,7 @@ class JerseyAvatarFallback extends StatelessWidget {
                       maxLines: 1,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontFamily: 'Gilroy',
+                        fontFamily: clubFontFamily,
                         fontSize: 25,
                         fontWeight: FontWeight.w800,
                         letterSpacing: .5,

@@ -10,6 +10,7 @@ import 'package:Highlanders/features/grounds/widgets/ground_icons.dart';
 import 'package:Highlanders/shared/widgets/app_bottom_navigation.dart';
 
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:Highlanders/shared/widgets/web_view_typography.dart';
 
 import 'package:Highlanders/features/grounds/data/grounds_repository.dart';
 import 'package:Highlanders/features/grounds/data/grounds_map_html.dart';
@@ -425,9 +426,7 @@ class _HtmlGroundBannerState extends State<_HtmlGroundBanner> {
         )
         ..setNavigationDelegate(
           NavigationDelegate(
-            onPageFinished: (_) {
-              controllerReady();
-            },
+            onPageFinished: (_) => controllerReady(),
             onNavigationRequest: (request) {
               final initial = Uri.parse(widget.url);
               final target = Uri.tryParse(request.url);
@@ -455,8 +454,18 @@ class _HtmlGroundBannerState extends State<_HtmlGroundBanner> {
     });
   }
 
-  void controllerReady() {
-    _controller?.runJavaScript(groundsMapReadyScript(_generation));
+  Future<void> controllerReady() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final generation = _generation;
+    try {
+      await applyWebViewTypography(controller);
+    } catch (_) {
+      // The map can still display if its bundled fonts cannot load.
+    }
+    if (mounted && generation == _generation) {
+      await controller.runJavaScript(groundsMapReadyScript(generation));
+    }
   }
 
   @override

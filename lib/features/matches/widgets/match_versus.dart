@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 /// The shared lightning VS artwork for match cards and the live popup.
@@ -31,7 +32,7 @@ class _HeroVersus extends CustomPainter {
       text: const TextSpan(
         text: 'VS',
         style: TextStyle(
-          fontFamily: 'Gilroy',
+          fontFamily: clubFontFamily,
           fontSize: 38,
           fontWeight: FontWeight.w800,
           color: Colors.white,

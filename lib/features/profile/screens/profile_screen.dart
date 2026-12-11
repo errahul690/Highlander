@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/network/session_http_client.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
@@ -227,6 +228,78 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _manageFollower(
+    Map<String, dynamic> person, {
+    required bool block,
+  }) async {
+    final id = '${person['_id']}';
+    final name = person['full_name'] ?? 'this user';
+    final action = block ? 'Block' : 'Remove';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          block ? 'Block $name?' : 'Remove $name from your followers?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _relationshipSaving.contains(id)) {
+      return;
+    }
+    setState(() => _relationshipSaving.add(id));
+    try {
+      final headers = {'Authorization': 'Bearer ${Session.token}'};
+      final base = '${OtpApi.apiBase}/api/community';
+      final request = block
+          ? _client.put(
+              Uri.parse('$base/direct/block')
+                  .replace(queryParameters: {'email': '${person['email']}'}),
+              headers: {...headers, 'Content-Type': 'application/json'},
+              body: jsonEncode({'blocked': true}),
+            )
+          : _client.delete(
+              Uri.parse('$base/people/$id/follower'),
+              headers: headers,
+            );
+      final response = await request.timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200 ||
+          jsonDecode(response.body)['success'] != true) {
+        throw Exception('Follower action failed');
+      }
+      if (!mounted) return;
+      if (_section == 'followers' || (block && _section == 'following')) {
+        if (_peopleLoading) {
+          await _selectSection(_section);
+        } else {
+          setState(() => _people.removeWhere((row) => '${row['_id']}' == id));
+        }
+      }
+      await _loadCounts();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not ${action.toLowerCase()} this user. Please try again.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _relationshipSaving.remove(id));
+    }
+  }
+
   Future<void> _followBack(Map<String, dynamic> person) async {
     final id = '${person['_id']}';
     if (_relationshipSaving.contains(id)) return;
@@ -359,22 +432,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE7E4DE)),
-          ),
-          child: visiblePeople.isEmpty
-              ? _empty('No matching people found')
-              : Column(
-                  children: [
-                    for (final person in visiblePeople) _connectionRow(person),
-                  ],
-                ),
-        ),
+        if (visiblePeople.isEmpty) _empty('No matching people found'),
+        for (final person in visiblePeople) _connectionRow(person),
       ],
     );
   }
@@ -408,9 +467,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: saving ? null : () => _message(person),
           );
 
-    return SizedBox(
+    return Container(
       key: ValueKey('profile-person-$id'),
-      height: 55,
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEAE5E6)),
+      ),
       child: Row(
         children: [
           InkWell(
@@ -435,15 +500,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (mounted) await _refresh();
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 17),
+                padding: const EdgeInsets.symmetric(vertical: 9),
                 child: Text(
                   name,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Color(0xFF202126),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -451,26 +516,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(width: 8),
           action,
-          if (_section == 'following') ...[
-            const SizedBox(width: 2),
-            AppPopupMenu<String>(
-              key: ValueKey('profile-following-menu-$id'),
-              tooltip: 'More options for $name',
-              enabled: !saving,
-              icon: const Icon(Icons.more_vert, size: 20),
-              onSelected: (value) {
-                if (value == 'unfollow') _unfollow(person);
-              },
-              itemBuilder: (_) => [
+          AppPopupMenu<String>(
+            key: ValueKey('profile-$_section-menu-$id'),
+            tooltip: 'More options for $name',
+            enabled: !saving,
+            buttonSize: 34,
+            icon: Transform.translate(
+              offset: const Offset(2, 0),
+              child: const Icon(Icons.more_vert, size: 20),
+            ),
+            onSelected: (value) {
+              if (value == 'unfollow') {
+                _unfollow(person);
+              } else {
+                _manageFollower(person, block: value == 'block');
+              }
+            },
+            itemBuilder: (_) => [
+              if (_section == 'following')
                 AppMenuItem<String>(
                   value: 'unfollow',
                   label: 'Unfollow',
                   icon: Icons.person_remove_outlined,
                   danger: true,
                 ),
-              ],
-            ),
-          ],
+              if (_section == 'followers')
+                AppMenuItem<String>(
+                  value: 'remove',
+                  label: 'Remove follower',
+                  icon: Icons.person_remove_outlined,
+                  danger: true,
+                ),
+              AppMenuItem<String>(
+                value: 'block',
+                label: 'Block user',
+                icon: Icons.block,
+                danger: true,
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -481,27 +565,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String label,
     required bool primary,
     required VoidCallback? onPressed,
-  }) => SizedBox(
-    height: 32,
-    child: TextButton(
-      key: key,
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: primary ? Colors.white : const Color(0xFF303137),
-        backgroundColor: primary
-            ? const Color(0xFFB32621)
-            : const Color(0xFFF0F0F1),
-        disabledForegroundColor: const Color(0xFF8B8F97),
-        disabledBackgroundColor: const Color(0xFFF0F0F1),
-        minimumSize: const Size(76, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-      ),
+  }) => TextButton(
+    key: key,
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: primary ? Colors.white : brandAccent,
+      backgroundColor: primary ? brandAccent : const Color(0xFFFAEDF1),
+      disabledForegroundColor: const Color(0xFF8B8F97),
+      disabledBackgroundColor: const Color(0xFFF0F0F1),
+      minimumSize: const Size(76, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 11),
+      shape: const StadiumBorder(),
+      tapTargetSize: MaterialTapTargetSize.padded,
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
     ),
   );
 
@@ -565,10 +644,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
   }
 
-  Future<void> _openEditProfile() async {
-    final updated = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
+  Future<void> _openEditProfile({bool focusCity = false}) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EditProfileScreen(focusCity: focusCity),
+      ),
+    );
     if (updated == true && mounted) {
       setState(() {});
     }
@@ -681,9 +762,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return ProfileIdentityHeader(
       key: _heroKey,
       name: _getDisplayName(),
-      subtitle: location,
-      subtitleIcon: Icons.location_on_outlined,
+      subtitle: location.isNotEmpty ? location : 'Add location',
+      subtitleIcon: location.isNotEmpty
+          ? Icons.location_on_outlined
+          : Icons.add_location_alt_outlined,
       hasLocation: location.isNotEmpty,
+      onSubtitleTap: location.isEmpty
+          ? () => _openEditProfile(focusCity: true)
+          : null,
       cover: Session.coverPhoto,
       coverKey: const ValueKey('profile-cover'),
       scroll: _scroll,
@@ -822,7 +908,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   : 'Following',
                               style: TextStyle(
                                 color: ProfileIdentityHeader.ink(context),
-                                fontFamily: 'Gilroy',
+                                fontFamily: clubFontFamily,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                               ),

@@ -22,6 +22,15 @@ class ClubRepository {
     return image.isEmpty ? '' : Uri.parse(apiBase).resolve(image).toString();
   }
 
+  /// Whole matchweek of 1 or more, as admin saves it; anything else is "not set".
+  static int? _matchweek(Object? value) {
+    final number = value is num ? value : num.tryParse('${value ?? ''}');
+    if (number == null || number < 1 || number != number.truncate()) {
+      return null;
+    }
+    return number.toInt();
+  }
+
   static String _videoUrl(Object? videos) {
     if (videos is! List) return '';
     for (final video in videos.whereType<Map>()) {
@@ -198,6 +207,7 @@ class ClubRepository {
                   previousMatchTime: '${row['previous_match_time'] ?? ''}',
                   venue: '${row['venue'] ?? ''}',
                   round: '${row['round'] ?? ''}',
+                  matchweek: _matchweek(row['matchweek']),
                   section: '${row['section'] ?? ''}',
                   homeScore: (row['home_score'] as num?)?.toInt(),
                   awayScore: (row['away_score'] as num?)?.toInt(),
@@ -220,6 +230,8 @@ class ClubRepository {
                   feedThumbnail: mediaUrl(row['feed_thumbnail']),
                   previewThumbnail: mediaUrl(row['preview_thumbnail']),
                   reportThumbnail: mediaUrl(row['report_thumbnail']),
+                  homeReportThumbnail: mediaUrl(row['home_report_thumbnail']),
+                  featuredImage: mediaUrl(row['featured_image']),
                   previewTitle: '${row['preview_title'] ?? ''}',
                   previewDescription: '${row['preview_description'] ?? ''}',
                   previewContent: _storyHtml(row['preview_content']),

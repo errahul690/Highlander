@@ -140,7 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Text(
                                 'Email address',
                                 style: TextStyle(
-                                  fontFamily: 'Gilroy',
+                                  fontFamily: clubFontFamily,
                                   fontSize: 17,
                                   fontWeight: FontWeight.w600,
                                   height: 25 / 17,

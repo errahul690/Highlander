@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -19,22 +18,14 @@ class SavedGrounds {
 
 /// Saves the selected public map and its settings across app launches.
 class GroundsCache {
-  GroundsCache({
-    Future<Directory> Function()? directory,
-    Future<List<int>> Function()? fontBytes,
-  }) : _directory = directory ?? _defaultDirectory,
-       _fontBytes = fontBytes ?? _bundledFont;
+  GroundsCache({Future<Directory> Function()? directory})
+    : _directory = directory ?? _defaultDirectory;
 
   final Future<Directory> Function() _directory;
-  final Future<List<int>> Function() _fontBytes;
   Future<void> _writes = Future.value();
 
   static Future<Directory> _defaultDirectory() async =>
       Directory('${(await getApplicationSupportDirectory()).path}/grounds');
-  static Future<List<int>> _bundledFont() async =>
-      (await rootBundle.load('assets/fonts/Manrope-Variable.ttf')).buffer
-          .asUint8List();
-
   Future<SavedGrounds?> read(String baseUrl) async {
     try {
       final directory = await _directory();
@@ -109,37 +100,8 @@ class GroundsCache {
             )
             .timeout(const Duration(seconds: 12));
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
-          var bytes = response.bodyBytes.toList();
-          if (kind == 'html') {
-            html = utf8.decode(bytes);
-            // The current map embeds its artwork; embed its bundled Manrope font
-            // as well, so opening it does not wait on Google Fonts.
-            if (html.contains('fonts.googleapis.com') &&
-                html.contains('Manrope')) {
-              try {
-                final font = base64Encode(await _fontBytes());
-                html = html.replaceAll(
-                  RegExp(
-                    r'''<link\b[^>]*href\s*=\s*["']https://fonts\.(?:googleapis|gstatic)\.com[^"']*["'][^>]*>''',
-                    caseSensitive: false,
-                  ),
-                  '',
-                );
-                final style =
-                    '<style data-highlanders-cached-font>@font-face{font-family:Manrope;src:url(data:font/ttf;base64,$font) format("truetype");font-weight:200 800;font-display:swap}</style>';
-                final head = RegExp(r'<head[^>]*>', caseSensitive: false);
-                html = head.hasMatch(html)
-                    ? html.replaceFirstMapped(
-                        head,
-                        (match) => '${match[0]}$style',
-                      )
-                    : '$style$html';
-              } catch (_) {
-                // Keep the original document if the optional bundled font is unavailable.
-              }
-            }
-            bytes = utf8.encode(html);
-          }
+          final bytes = response.bodyBytes;
+          if (kind == 'html') html = utf8.decode(bytes);
           final directory = await _directory();
           await directory.create(recursive: true);
           final name =

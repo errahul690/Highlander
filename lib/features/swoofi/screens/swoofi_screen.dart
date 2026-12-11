@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 import 'package:Highlanders/shared/widgets/club_header.dart';
 
@@ -233,7 +234,7 @@ class _SwoofiScreenState extends State<SwoofiScreen> {
   Widget build(BuildContext context) {
     final page = Theme(
       data: Theme.of(context).copyWith(
-        textTheme: Theme.of(context).textTheme.apply(fontFamily: 'Gilroy'),
+        textTheme: Theme.of(context).textTheme.apply(fontFamily: clubFontFamily),
       ),
       child: ClubScaffold(
         backgroundColor: const Color(0xFFF7F4EF),
@@ -264,7 +265,7 @@ class _SwoofiScreenState extends State<SwoofiScreen> {
                   'No cards yet',
                   key: ValueKey('swoofi-empty'),
                   style: TextStyle(
-                    fontFamily: 'Gilroy',
+                    fontFamily: clubFontFamily,
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF7B7F87),

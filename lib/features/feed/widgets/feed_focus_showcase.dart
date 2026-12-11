@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/features/gallery/data/gallery_repository.dart';
 import 'package:Highlanders/features/gallery/screens/gallery_screen.dart';
 import 'package:Highlanders/features/gallery/widgets/gallery_image.dart';
-import 'package:Highlanders/features/gallery/widgets/gallery_video_stack.dart';
 
+/// Feed section of the latest club videos.
+///
+/// Matches "Recent results": a plain heading on the feed background, then a
+/// swipeable row of video cards with the next card peeking in.
 class FeedFocusShowcase extends StatefulWidget {
   const FeedFocusShowcase({
     super.key,
@@ -12,6 +16,7 @@ class FeedFocusShowcase extends StatefulWidget {
     required this.title,
     required this.subtitle,
   });
+
   final List<GalleryItem> items;
   final String title, subtitle;
 
@@ -20,347 +25,274 @@ class FeedFocusShowcase extends StatefulWidget {
 }
 
 class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
-  final _cards = GalleryVideoStackController();
+  static const _ink = Color(0xFF191B24);
+  static const _muted = Color(0xFF818181);
+  static const _posterSurface = Color(0xFF28121D);
+  static const _gap = 12.0;
+  static const _radius = 18.0;
+
+  final _pages = PageController(viewportFraction: .9);
   int _index = 0;
 
   @override
   void dispose() {
-    _cards.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
+  String _videoTitle(GalleryItem item) =>
+      item.title.trim().isEmpty ? 'Highlanders video' : item.title.trim();
+
+  void _viewAll() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => const GalleryScreen(initialTab: 'videos'),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.center,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 530),
-      child: Container(
-        key: const ValueKey('feed-focus-section'),
-        margin: const EdgeInsets.symmetric(vertical: 12),
-        clipBehavior: Clip.antiAlias,
-        decoration: const BoxDecoration(
-          borderRadius: BorderRadius.all(Radius.circular(28)),
-          border: Border.fromBorderSide(BorderSide(color: Color(0xFFEEE1E7))),
-          gradient: LinearGradient(
-            begin: Alignment(-.26, -1),
-            end: Alignment(.26, 1),
-            colors: [Color(0xFFFFFDFD), Color(0xFFFDF9FB), Color(0xFFF8EFF3)],
-            stops: [0, .34, 1],
+  Widget build(BuildContext context) {
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+    final single = widget.items.length == 1;
+    return Padding(
+      key: const ValueKey('feed-focus-section'),
+      padding: const EdgeInsets.only(top: 10, bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _heading(),
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final fraction = single ? 1.0 : _pages.viewportFraction;
+                final cardWidth = constraints.maxWidth * fraction - _gap;
+                if (cardWidth <= 0) return const SizedBox.shrink();
+                return SizedBox(
+                  height: (single ? constraints.maxWidth : cardWidth) * 9 / 16,
+                  child: single
+                      ? _poster(widget.items.first)
+                      : PageView.builder(
+                          controller: _pages,
+                          padEnds: false,
+                          allowImplicitScrolling: true,
+                          onPageChanged: (index) =>
+                              setState(() => _index = index),
+                          itemCount: widget.items.length,
+                          itemBuilder: (context, index) => Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              end: _gap,
+                            ),
+                            child: _poster(widget.items[index]),
+                          ),
+                        ),
+                );
+              },
+            ),
+          ),
+          if (!single) ...[const SizedBox(height: 10), _dots()],
+        ],
+      ),
+    );
+  }
+
+  Widget _heading() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: _ink,
+                letterSpacing: -.6,
+              ),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              alignment: Alignment.centerRight,
+            ),
+            onPressed: _viewAll,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('View all', style: TextStyle(color: brandAccent)),
+                Icon(Icons.chevron_right, color: brandAccent, size: 20),
+              ],
+            ),
+          ),
+        ],
+      ),
+      if (widget.subtitle.trim().isNotEmpty)
+        Text(
+          widget.subtitle.trim(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: _muted, fontSize: 14),
+        ),
+    ],
+  );
+
+  Widget _dots() => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      for (var i = 0; i < widget.items.length; i++)
+        AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.symmetric(horizontal: 2.5),
+          width: i == _index ? 18 : 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: i == _index ? brandAccent : const Color(0x33900F32),
+            borderRadius: BorderRadius.circular(3),
           ),
         ),
-        child: Stack(
-          children: [
-            const Positioned(
-              bottom: 51,
-              left: 0,
-              right: 0,
-              height: 186,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      radius: .75,
-                      colors: [Color(0x1FD8B4C2), Colors.transparent],
-                    ),
+    ],
+  );
+
+  Widget _poster(GalleryItem item) {
+    final title = _videoTitle(item);
+    final tagline = item.tagline.trim();
+    void play() => showGalleryVideoPopup(context, item);
+    return Semantics(
+      button: true,
+      label: 'Play $title',
+      excludeSemantics: true,
+      onTap: play,
+      child: GestureDetector(
+        onTap: play,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_radius),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GalleryImage(
+                url: item.thumbnail,
+                decodeWidth: 1024,
+                placeholder: _posterSurface,
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x00000000),
+                      Color(0x14000000),
+                      Color(0xD9140A10),
+                    ],
+                    stops: [0, .45, 1],
                   ),
                 ),
               ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  height: 3,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.transparent,
-                        Color(0xB3A51E4E),
-                        Color(0xB3E7B6C9),
-                        Colors.transparent,
-                      ],
-                      stops: [0, .36, .61, 1],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFA61147),
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFF9E8EE),
-                                  spreadRadius: 4,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          const Text(
-                            'FROM THE HIGHLANDERS',
-                            style: TextStyle(
-                              color: Color(0xFF8B2D50),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Container(
-                              height: 1,
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Color(0xFFD6A8BA),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: widget.title.trim() == 'NEUFC in Focus'
-                                  ? Text.rich(
-                                      TextSpan(
-                                        children: [
-                                          const TextSpan(
-                                            text: 'NEUFC ',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          const TextSpan(
-                                            text: 'in Focus',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w500,
-                                              color: Color(0xFF890934),
-                                            ),
-                                          ),
-                                          const TextSpan(
-                                            text: '.',
-                                            style: TextStyle(
-                                              color: Color(0xFFD25F86),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 26,
-                                        height: 1.1,
-                                        letterSpacing: -.8,
-                                        color: Color(0xFF211C24),
-                                      ),
-                                    )
-                                  : Text(
-                                      widget.title,
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        fontSize: 26,
-                                        height: 1.1,
-                                        letterSpacing: -.8,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF211C24),
-                                      ),
-                                    ),
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          OutlinedButton(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    const GalleryScreen(initialTab: 'videos'),
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF7D1438),
-                              backgroundColor: Colors.white.withValues(
-                                alpha: .76,
-                              ),
-                              side: const BorderSide(color: Color(0xFFE9D1DA)),
-                              padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              shape: const StadiumBorder(),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'View All',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                SizedBox(width: 7),
-                                CircleAvatar(
-                                  radius: 11,
-                                  backgroundColor: Color(0xFF85103B),
-                                  child: Icon(
-                                    Icons.arrow_forward_rounded,
-                                    color: Colors.white,
-                                    size: 14,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (widget.subtitle.trim().isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text.rich(
-                          TextSpan(
-                            children:
-                                widget.subtitle.endsWith('on & off the pitch.')
-                                ? [
-                                    TextSpan(
-                                      text: widget.subtitle.substring(
-                                        0,
-                                        widget.subtitle.length -
-                                            'on & off the pitch.'.length,
-                                      ),
-                                    ),
-                                    const TextSpan(
-                                      text: 'on & off the pitch.',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF6F2643),
-                                      ),
-                                    ),
-                                  ]
-                                : [TextSpan(text: widget.subtitle)],
-                          ),
-                          style: const TextStyle(
-                            color: Color(0xFF726874),
-                            fontSize: 13,
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Stack(
+              PositionedDirectional(start: 12, top: 12, child: _chip()),
+              PositionedDirectional(
+                start: 14,
+                end: 14,
+                bottom: 12,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Positioned(
-                      top: 36,
-                      left: 0,
-                      right: 0,
-                      child: ExcludeSemantics(
-                        child: Center(
-                          child: Text(
-                            'NEUFC',
-                            style: TextStyle(
-                              fontSize: 118,
-                              height: 1,
-                              letterSpacing: -13,
-                              fontWeight: FontWeight.w900,
-                              foreground: Paint()
-                                ..style = PaintingStyle.stroke
-                                ..strokeWidth = 1
-                                ..color = const Color(0x0E782245),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
+                          if (tagline.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              tagline,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xCCFFFFFF),
+                                fontSize: 12,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    GalleryVideoStack(
-                      items: widget.items,
-                      controller: _cards,
-                      style: GalleryVideoStackStyle.focus,
-                      onIndexChanged: (index) => setState(() => _index = index),
-                      onOpen: (item) => showGalleryVideoPopup(context, item),
-                      imageBuilder: (item) => GalleryImage(
-                        url: item.thumbnail,
-                        placeholder: const Color(0xFF29131D),
-                      ),
-                      subtitle: (item) =>
-                          item.tagline.isEmpty ? 'Video' : item.tagline,
-                    ),
+                    const SizedBox(width: 12),
+                    const _PlayButton(),
                   ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: List.generate(
-                            widget.items.length,
-                            (index) => Expanded(
-                              child: Semantics(
-                                selected: index == _index,
-                                label:
-                                    'Focus video ${index + 1} of ${widget.items.length}',
-                                child: InkWell(
-                                  onTap: () => _cards.goTo(index),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 2.5,
-                                      vertical: 14,
-                                    ),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 300,
-                                      ),
-                                      height: 3,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(9),
-                                        color: index == _index
-                                            ? const Color(0xFF8F0E3D)
-                                            : const Color(0xFFEAD4DD),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  height: 1,
-                  margin: const EdgeInsets.fromLTRB(24, 16, 24, 27),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.transparent,
-                        Color(0xFFE7CBD5),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _chip() => Container(
+    padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
+    decoration: BoxDecoration(
+      color: const Color(0x66000000),
+      borderRadius: BorderRadius.circular(999),
     ),
+    child: const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.videocam_rounded, size: 13, color: Colors.white),
+        SizedBox(width: 4),
+        Text(
+          'Video',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            height: 1.2,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PlayButton extends StatelessWidget {
+  const _PlayButton();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      shape: BoxShape.circle,
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x40000000),
+          blurRadius: 8,
+          offset: Offset(0, 2),
+        ),
+      ],
+    ),
+    child: const Icon(Icons.play_arrow_rounded, size: 26, color: brandAccent),
   );
 }

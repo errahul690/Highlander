@@ -42,6 +42,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           ? 'Indira Gandhi Athletic Stadium, Guwahati'
           : source.venue,
       round: source.round,
+      matchweek: source.matchweek,
       section: source.section,
       heading: league == 'Matchday' ? 'Indian Super League' : league,
       homeLogo: source.homeLogo,

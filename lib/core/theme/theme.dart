@@ -11,7 +11,7 @@ const clubLine = Color(0xFFE7E4DE);
 const authRed = brandAccent;
 const authMuted = Color(0xFF596275);
 const clubFontFamily = 'Gilroy';
-const authFontFamily = 'Gilroy';
+const authFontFamily = clubFontFamily;
 
 ButtonStyle authButtonStyle({
   String fontFamily = clubFontFamily,

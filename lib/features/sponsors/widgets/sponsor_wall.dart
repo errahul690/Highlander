@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 import 'package:Highlanders/features/sponsors/data/sponsors_repository.dart';
 import 'package:Highlanders/features/sponsors/widgets/sponsor_style.dart';
@@ -93,7 +94,7 @@ class _Tab extends StatelessWidget {
                   Text(
                     SponsorStyle.tierLabels[tier]!,
                     style: TextStyle(
-                      fontFamily: 'Gilroy',
+                      fontFamily: clubFontFamily,
                       fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                       fontSize: 13,
                       color: selected ? SponsorStyle.red : SponsorStyle.soft,
@@ -116,7 +117,7 @@ class _Tab extends StatelessWidget {
                       '$count',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Gilroy',
+                        fontFamily: clubFontFamily,
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         color: selected ? Colors.white : SponsorStyle.grey,

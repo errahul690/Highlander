@@ -30,7 +30,6 @@ import 'package:Highlanders/features/posts/widgets/post_media_gate.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 
 const _postRed = brandAccent;
-const _postFontFamily = 'SwoofiSans';
 
 class FeedPostCard extends StatefulWidget {
   const FeedPostCard({
@@ -822,7 +821,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
         _post['original_unavailable'] != true;
     final author = _post['authorName'] as String? ?? 'Highlander';
     final authorId = '${_post['authorId'] ?? ''}';
-    final feedTypography = widget.viewedProfileId == null;
+    final feedLayout = widget.viewedProfileId == null;
     final onAuthorTap =
         official || authorId.isEmpty || authorId == widget.viewedProfileId
         ? null
@@ -852,17 +851,17 @@ class _FeedPostCardState extends State<FeedPostCard> {
                       ? const Color(0xFF38343A)
                       : const Color(0xFFEAE5E7))
                 : const Color(0x80F0DCE5),
-            width: widget.embedded ? 1 : (feedTypography ? .8 : .6),
+            width: widget.embedded ? 1 : (feedLayout ? .8 : .6),
             strokeAlign: BorderSide.strokeAlignOutside,
           ),
         ),
         boxShadow: widget.subtleSurface || widget.embedded
             ? [
                 BoxShadow(
-                  color: feedTypography
+                  color: feedLayout
                       ? const Color(0x0C24131E)
                       : const Color(0x0824131E),
-                  blurRadius: feedTypography ? 11 : 8,
+                  blurRadius: feedLayout ? 11 : 8,
                   offset: const Offset(0, 3),
                 ),
               ]
@@ -916,7 +915,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                     )
                   : Container(
                       padding: EdgeInsets.all(
-                        feedTypography ? 1 : (widget.subtleSurface ? 1.5 : 2),
+                        feedLayout ? 1 : (widget.subtleSurface ? 1.5 : 2),
                       ),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
@@ -928,10 +927,10 @@ class _FeedPostCardState extends State<FeedPostCard> {
                         currentUser: _isOwnPost,
                         name: author,
                         image: avatar,
-                        radius: feedTypography ? 17.5 : 21,
+                        radius: feedLayout ? 17.5 : 21,
                       ),
                     ),
-              SizedBox(width: feedTypography ? 8 : 10),
+              SizedBox(width: feedLayout ? 8 : 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -947,13 +946,10 @@ class _FeedPostCardState extends State<FeedPostCard> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: color,
-                                fontFamily: _postFontFamily,
+                                fontFamily: clubFontFamily,
                                 fontSize: 16,
                                 height: 1.1875,
-                                fontWeight:
-                                    !feedTypography && widget.subtleSurface
-                                    ? FontWeight.w600
-                                    : FontWeight.w700,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: 0,
                               ),
                             ),
@@ -976,8 +972,8 @@ class _FeedPostCardState extends State<FeedPostCard> {
                         time,
                         style: TextStyle(
                           color: mutedColor,
-                          fontFamily: _postFontFamily,
-                          fontSize: feedTypography ? 13 : 12,
+                          fontFamily: clubFontFamily,
+                          fontSize: 13,
                           fontWeight: FontWeight.w400,
                           height: 1.23,
                         ),
@@ -1099,12 +1095,12 @@ class _FeedPostCardState extends State<FeedPostCard> {
             ],
           ),
           if ((_post['content'] as String? ?? '').isNotEmpty) ...[
-            SizedBox(height: feedTypography ? 8 : 6),
+            SizedBox(height: feedLayout ? 8 : 6),
             _PostText(
               text: _post['content'] as String,
               color: isDarkBg ? Colors.white : const Color(0xFF171717),
               collapsedLines: isTextOnly ? 4 : (widget.subtleSurface ? 3 : 2),
-              fontSize: feedTypography ? 16 : 14,
+              fontSize: 16,
             ),
           ],
           if (hasMatchLink)
@@ -1440,7 +1436,7 @@ class _PostTextState extends State<_PostText> {
   bool _expanded = false;
 
   TextStyle get _style => TextStyle(
-    fontFamily: _postFontFamily,
+    fontFamily: clubFontFamily,
     color: widget.color,
     fontSize: widget.fontSize,
     fontWeight: FontWeight.w400,

@@ -1,3 +1,4 @@
+import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:flutter/material.dart';
 
 /// Colours and display type from the supplied sponsors HTML reference.
@@ -15,13 +16,13 @@ abstract final class SponsorStyle {
   static const amber = Color(0xFFFFB547);
 
   static const display = TextStyle(
-    fontFamily: 'Montserrat',
+    fontFamily: clubFontFamily,
     fontWeight: FontWeight.w900,
     color: text,
     height: 1.04,
   );
   static const mono = TextStyle(
-    fontFamily: 'monospace',
+    fontFamily: clubFontFamily,
     fontSize: 10,
     color: grey,
     letterSpacing: 1,

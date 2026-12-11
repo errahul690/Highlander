@@ -448,7 +448,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       child: Material(
         type: MaterialType.transparency,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
           child: Row(
             children: [
               InkWell(
