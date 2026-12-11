@@ -233,6 +233,10 @@ class FeedStartup {
     final previous = _posts;
     _postsForToken = Session.token;
     _posts = _fetchFirstPosts();
+    final ownCover = Session.coverPhoto.trim();
+    if (Session.isSignedIn && ownCover.isNotEmpty) {
+      unawaited(MediaCache.instance.ensure(ownCover));
+    }
     unawaited(_posts!.then((_) {}, onError: (_) {}));
     if (previous != null) unawaited(previous.then((_) {}, onError: (_) {}));
     if (Session.token.isNotEmpty) unawaited(AppPollRepository.instance.load());
@@ -242,8 +246,10 @@ class FeedStartup {
   static Future<Map<String, dynamic>>? claimPosts() {
     final pending = _posts;
     _posts = null;
-    return pending;
+    return _postsForToken == Session.token ? pending : null;
   }
+
+  static void discardPosts() => _posts = null;
 
   static Future<Map<String, dynamic>> _fetchFirstPosts() async {
     final path = Session.token.isEmpty

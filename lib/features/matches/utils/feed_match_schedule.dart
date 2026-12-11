@@ -13,6 +13,24 @@ DateTime indiaDate(DateTime now) {
   return DateTime.utc(india.year, india.month, india.day);
 }
 
+int? matchKickoffMinutes(String time) {
+  final match = RegExp(
+    r'^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?(?:\s*IST)?$',
+    caseSensitive: false,
+  ).firstMatch(time.trim());
+  if (match == null) return null;
+  final hour = int.parse(match[1]!);
+  final minute = int.parse(match[2]!);
+  final meridiem = match[3]?.toUpperCase();
+  if (minute > 59 || (meridiem == null ? hour > 23 : hour < 1 || hour > 12)) {
+    return null;
+  }
+  final hour24 = meridiem == null
+      ? hour
+      : hour % 12 + (meridiem == 'PM' ? 12 : 0);
+  return hour24 * 60 + minute;
+}
+
 FeedMatchSelection? selectFeedMatch(List<Fixture> fixtures, DateTime now) {
   final today = indiaDate(now);
   final choices = <(int, Fixture, FeedMatchPhase)>[];

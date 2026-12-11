@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
 
 import 'package:Highlanders/features/chat/data/chat_file_cache.dart';
 import 'package:Highlanders/features/chat/widgets/chat_media_image.dart';
@@ -34,7 +35,9 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
   File? _file;
   bool _busy = false, _failed = false, _autoTried = false, _checking = true;
   int _version = 0;
+  AudioPlayer? _audioPlayer;
   bool get _video => widget.mime.startsWith('video/');
+  bool get _audio => widget.mime.startsWith('audio/');
   @override
   void initState() {
     super.initState();
@@ -46,6 +49,7 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
   @override
   void dispose() {
     _preferences.removeListener(_changed);
+    _audioPlayer?.dispose();
     super.dispose();
   }
 
@@ -57,6 +61,10 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
 
   Future<void> _resolve() async {
     final version = ++_version;
+    if (_audioPlayer != null) {
+      await _audioPlayer!.dispose();
+      _audioPlayer = null;
+    }
     _file = null;
     _checking = true;
     _autoTried = false;
@@ -126,8 +134,127 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
     }
   }
 
+  Future<void> _toggleAudio() async {
+    if (_busy) return;
+    if (_file == null) {
+      await _download();
+      if (_file == null) return;
+    }
+    try {
+      final player = _audioPlayer ??= AudioPlayer();
+      if (player.processingState == ProcessingState.idle) {
+        await player.setFilePath(_file!.path);
+      }
+      if (player.playing) {
+        await player.pause();
+      } else {
+        await player.play();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not play this audio file.'),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_audio) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Material(
+          color: Colors.white.withValues(alpha: .72),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _toggleAudio,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 230),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: authRed,
+                    ),
+                    alignment: Alignment.center,
+                    child: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : StreamBuilder<PlayerState>(
+                            stream: _audioPlayer?.playerStateStream,
+                            builder: (context, snapshot) {
+                              final playing =
+                                  snapshot.data?.playing == true;
+                              return Icon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 26,
+                              );
+                            },
+                          ),
+                  ),
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        StreamBuilder<Duration>(
+                          stream: _audioPlayer?.positionStream,
+                          builder: (context, snapshot) {
+                            final position = snapshot.data ?? Duration.zero;
+                            final duration =
+                                _audioPlayer?.duration ?? Duration.zero;
+                            final label = duration.inMilliseconds > 0
+                                ? '${position.inSeconds}s / ${duration.inSeconds}s'
+                                : (_file == null
+                                      ? 'Tap to download'
+                                      : 'Ready to play');
+                            return Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: authMuted,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (_video &&
         (widget.thumbnail.isNotEmpty ||
             widget.preview.isNotEmpty ||

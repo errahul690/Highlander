@@ -1,19 +1,25 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/shared/data/club_repository.dart';
 import 'package:Highlanders/features/gallery/screens/photo_viewer_screen.dart';
 
 /// Shared cover artwork for profile setup, your profile and other users.
 class ProfileCover extends StatelessWidget {
+  static const defaultAsset = 'assets/images/profile-cover.png';
+
   const ProfileCover({
     super.key,
     this.source = '',
     this.preview,
-    this.fallbackAsset = 'assets/images/profile-cover.png',
+    this.fallbackAsset = defaultAsset,
     this.onEdit,
     this.busy = false,
     this.editLabel,
     this.allowViewing = false,
+    this.alignment = Alignment.center,
   });
 
   final String source, fallbackAsset;
@@ -21,14 +27,58 @@ class ProfileCover extends StatelessWidget {
   final VoidCallback? onEdit;
   final bool busy;
   final bool allowViewing;
+  final Alignment alignment;
   final String? editLabel;
+
+  static Future<void> openViewer(
+    BuildContext context, {
+    required String source,
+    String fallbackAsset = defaultAsset,
+    ImageProvider? preview,
+  }) {
+    final cover = source.trim();
+    final cached = cover.isEmpty ? null : MediaCache.instance.bytesFor(cover);
+    final image = preview ?? (cached == null ? null : MemoryImage(cached));
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    return Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        transitionDuration: reducedMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        reverseTransitionDuration: reducedMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: animation.drive(
+              Tween(
+                begin: .97,
+                end: 1.0,
+              ).chain(CurveTween(curve: Curves.easeOutCubic)),
+            ),
+            child: child,
+          ),
+        ),
+        pageBuilder: (_, _, _) => PhotoViewerScreen(
+          images: image == null && cover.isNotEmpty
+              ? [ClubRepository.mediaUrl(cover)]
+              : const [],
+          imageProvider:
+              image ?? (cover.isEmpty ? AssetImage(fallbackAsset) : null),
+          authorName: 'Cover Photo',
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    Widget fallback() => Image.asset(
+    final cover = source.trim();
+    final fallback = Image.asset(
       fallbackAsset,
       fit: BoxFit.cover,
-      alignment: Alignment.center,
+      alignment: alignment,
     );
     return ClipRect(
       child: Stack(
@@ -39,45 +89,27 @@ class ProfileCover extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: !allowViewing
                 ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PhotoViewerScreen(
-                        images: preview == null && source.trim().isNotEmpty
-                            ? [ClubRepository.mediaUrl(source.trim())]
-                            : const [],
-                        imageProvider:
-                            preview ??
-                            (source.trim().isEmpty
-                                ? AssetImage(fallbackAsset)
-                                : null),
-                        authorName: 'Cover Photo',
-                      ),
-                    ),
+                : () => openViewer(
+                    context,
+                    source: source,
+                    fallbackAsset: fallbackAsset,
+                    preview: preview,
                   ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (preview != null)
-                  Image(
+            child: preview != null
+                ? Image(
                     image: preview!,
                     fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    errorBuilder: (_, _, _) => fallback(),
+                    alignment: alignment,
+                    errorBuilder: (_, _, _) => fallback,
                   )
-                else if (source.trim().isNotEmpty)
-                  Image.network(
-                    ClubRepository.mediaUrl(source.trim()),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    gaplessPlayback: true,
-                    frameBuilder: (_, child, frame, synchronous) =>
-                        synchronous || frame != null ? child : fallback(),
-                    errorBuilder: (_, _, _) => fallback(),
+                : cover.isNotEmpty
+                ? _CachedCover(
+                    key: ValueKey(cover),
+                    source: cover,
+                    alignment: alignment,
+                    fallback: fallback,
                   )
-                else
-                  fallback(),
-              ],
-            ),
+                : fallback,
           ),
           if (onEdit != null || busy)
             Positioned(
@@ -130,4 +162,51 @@ class ProfileCover extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CachedCover extends StatefulWidget {
+  const _CachedCover({
+    super.key,
+    required this.source,
+    required this.alignment,
+    required this.fallback,
+  });
+
+  final String source;
+  final Alignment alignment;
+  final Widget fallback;
+
+  @override
+  State<_CachedCover> createState() => _CachedCoverState();
+}
+
+class _CachedCoverState extends State<_CachedCover> {
+  Uint8List? _initialBytes;
+  Future<Uint8List?>? _request;
+
+  @override
+  void initState() {
+    super.initState();
+    final cache = MediaCache.instance;
+    _initialBytes = cache.bytesFor(widget.source);
+    if (_initialBytes == null) _request = cache.ensure(widget.source);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    future: _request,
+    initialData: _initialBytes,
+    builder: (context, snapshot) {
+      final bytes = snapshot.data;
+      if (bytes == null) return widget.fallback;
+      return Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        alignment: widget.alignment,
+        frameBuilder: (_, child, frame, synchronous) =>
+            synchronous || frame != null ? child : widget.fallback,
+        errorBuilder: (_, _, _) => widget.fallback,
+      );
+    },
+  );
 }

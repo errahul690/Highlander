@@ -27,6 +27,7 @@ import 'package:Highlanders/features/explore/screens/explore_screen.dart';
 import 'package:Highlanders/features/feed/screens/feed_screen.dart';
 import 'package:Highlanders/features/community/screens/friends_screen.dart';
 import 'package:Highlanders/features/profile/screens/profile_screen.dart';
+import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/features/posts/screens/post_detail_screen.dart';
 
 class AppShell extends StatefulWidget {
@@ -102,6 +103,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.ensureVisualUpdate();
   };
 
+  void _openSharedProfile(String userId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_checkSession()) return;
+      unawaited(openUserProfile(context, userId));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -110,7 +119,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!_checkSession()) return;
-      PostLinkRouter.attach(_openSharedPost);
+      PostLinkRouter.attach(_openSharedPost, openProfile: _openSharedProfile);
       NotificationRouter.attach(_openNotification);
     });
     WidgetsBinding.instance.addObserver(this);

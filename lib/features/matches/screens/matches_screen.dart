@@ -1,5 +1,6 @@
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,7 +10,8 @@ import 'package:Highlanders/core/network/realtime_client.dart';
 import 'package:Highlanders/shared/widgets/club_crest.dart';
 import 'package:Highlanders/shared/widgets/club_header.dart';
 import 'package:Highlanders/features/matches/widgets/match_page_cards.dart';
-import 'package:Highlanders/shared/branding/club_identity.dart' as club_identity;
+import 'package:Highlanders/shared/branding/club_identity.dart'
+    as club_identity;
 import 'package:Highlanders/features/matches/utils/feed_match_schedule.dart';
 import 'package:Highlanders/shared/models/club_content.dart';
 import 'package:Highlanders/features/matches/screens/live_match_screen.dart';
@@ -64,7 +66,11 @@ class _MatchesScreenState extends State<MatchesScreen> {
         forceRefresh: true,
       );
     });
-    await _content;
+    try {
+      await _content;
+    } catch (_) {
+      // The FutureBuilder presents the error and keeps the last good list.
+    }
   }
 
   @override
@@ -91,11 +97,13 @@ class _MatchesScreenState extends State<MatchesScreen> {
       future: _content,
       initialData: _shown,
       builder: (context, snapshot) {
-        final content = snapshot.data;
-        if (content == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError || content.fixturesUnavailable) {
+        final failed =
+            snapshot.connectionState == ConnectionState.done &&
+            (snapshot.hasError || snapshot.data?.fixturesUnavailable != false);
+        final fresh = snapshot.data;
+        if (fresh != null && !fresh.fixturesUnavailable) _shown = fresh;
+        final content = _shown;
+        if (failed && content == null) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -106,30 +114,53 @@ class _MatchesScreenState extends State<MatchesScreen> {
             ),
           );
         }
-        _shown = content;
+        if (content == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final now = DateTime.now();
         int compare(Fixture a, Fixture b) {
           final first = _parseFixtureDate(a.date),
               second = _parseFixtureDate(b.date);
           if (first == null) return second == null ? 0 : 1;
           if (second == null) return -1;
-          return first.compareTo(second);
+          final byDate = first.compareTo(second);
+          if (byDate != 0) return byDate;
+          return (matchKickoffMinutes(a.time) ?? 1440).compareTo(
+            matchKickoffMinutes(b.time) ?? 1440,
+          );
         }
 
         final upcoming =
-            content.fixtures.where((fixture) => !fixture.played).toList()
-              ..sort(compare);
-        final completed =
-            content.fixtures.where((fixture) => fixture.played).toList()
-              ..sort((a, b) => compare(b, a));
+            content.fixtures
+                .where((fixture) => _isUpcoming(fixture, now))
+                .toList()
+              ..sort((a, b) {
+                final liveFirst = (_isLive(b) ? 1 : 0).compareTo(
+                  _isLive(a) ? 1 : 0,
+                );
+                return liveFirst != 0 ? liveFirst : compare(a, b);
+              });
+        final completed = content.fixtures.where(_isCompleted).toList()
+          ..sort((a, b) {
+            if (_parseFixtureDate(a.date) == null) {
+              return _parseFixtureDate(b.date) == null ? 0 : 1;
+            }
+            if (_parseFixtureDate(b.date) == null) return -1;
+            return compare(b, a);
+          });
         final resultsTab = _tab == 'RESULTS';
+        final next = upcoming
+            .where(
+              (fixture) =>
+                  _isLive(fixture) || _parseFixtureDate(fixture.date) != null,
+            )
+            .firstOrNull;
         final hero = resultsTab
             ? (completed.isEmpty ? null : completed.first)
-            : (upcoming.isEmpty ? null : upcoming.first);
-        final remainingFixtures = upcoming.skip(1).toList();
-        final previous = completed.skip(1).toList();
+            : next;
         final shownResults = _showAllResults
-            ? previous
-            : previous.take(2).toList();
+            ? completed
+            : completed.take(3).toList();
         return RefreshIndicator(
           onRefresh: _refresh,
           color: matchPageRed,
@@ -138,25 +169,28 @@ class _MatchesScreenState extends State<MatchesScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               13,
-              20,
+              12,
               13,
               MediaQuery.paddingOf(context).bottom + 28,
             ),
             children: [
+              if (failed)
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Could not refresh. Showing saved matches.'),
+                    ),
+                    TextButton(onPressed: _refresh, child: const Text('Retry')),
+                  ],
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Container(
-                  height: 44,
+                  constraints: const BoxConstraints(minHeight: 48),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x200F102D),
-                        blurRadius: 9,
-                        offset: Offset(0, 5),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE9DFE5)),
                   ),
                   child: Row(
                     children: [
@@ -174,11 +208,11 @@ class _MatchesScreenState extends State<MatchesScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               if (hero != null)
                 MatchPageHero(
                   fixture: hero,
-                  live: _isLive(hero),
+                  live: _isLive(hero),                  resultLabel: resultsTab ? 'Latest Result' : null,
                   onOpen: () => resultsTab
                       ? _openReport(context, hero)
                       : _openFixture(context, hero),
@@ -194,7 +228,11 @@ class _MatchesScreenState extends State<MatchesScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 36),
                   child: Center(
                     child: Text(
-                      resultsTab ? 'No results yet' : 'No upcoming fixtures',
+                      resultsTab
+                          ? 'No results yet'
+                          : upcoming.isEmpty
+                          ? 'No upcoming fixtures'
+                          : 'Next match date to be confirmed',
                       style: const TextStyle(color: Color(0xFF747588)),
                     ),
                   ),
@@ -202,10 +240,9 @@ class _MatchesScreenState extends State<MatchesScreen> {
               const SizedBox(height: 16),
               MatchPageRecentForm(
                 fixtures: completed,
-                resultsTab: resultsTab,
                 onOpen: (fixture) => _openReport(context, fixture),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
@@ -213,10 +250,10 @@ class _MatchesScreenState extends State<MatchesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          resultsTab ? 'Previous Results' : 'Upcoming Fixtures',
+                          resultsTab ? 'Match Results' : 'Upcoming Fixtures',
                           style: TextStyle(
-                            fontSize: resultsTab ? 18 : 20,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
                             color: matchPageInk,
                           ),
                         ),
@@ -232,7 +269,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                       ],
                     ),
                   ),
-                  if (resultsTab && previous.length > 2)
+                  if (resultsTab && completed.length > 3)
                     TextButton(
                       onPressed: () =>
                           setState(() => _showAllResults = !_showAllResults),
@@ -250,7 +287,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               if (resultsTab) ...[
                 if (shownResults.isEmpty)
                   const Padding(
@@ -268,17 +305,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                     onTap: () => _openReport(context, fixture),
                   ),
               ] else ...[
-                if (remainingFixtures.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text(
-                        'No more upcoming fixtures',
-                        style: TextStyle(color: Color(0xFF747588)),
-                      ),
-                    ),
-                  ),
-                for (final fixture in remainingFixtures)
+                for (final fixture in upcoming)
                   MatchPageFixtureCard(
                     fixture: fixture,
                     onTap: () => _openFixture(context, fixture),
@@ -293,47 +320,99 @@ class _MatchesScreenState extends State<MatchesScreen> {
 
   Widget _tabButton(String value, String label, IconData icon) => Expanded(
     child: Material(
-      color: _tab == value ? matchPageRed : Colors.transparent,
-      borderRadius: BorderRadius.circular(28),
+      color: _tab == value ? const Color(0xFFF8EAF0) : Colors.transparent,
+      borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: () => setState(() => _tab = value),
-        borderRadius: BorderRadius.circular(28),
-        child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                color: _tab == value ? Colors.white : matchPageInk,
-                size: 22,
+        borderRadius: BorderRadius.circular(15),
+        child: Semantics(
+          selected: _tab == value,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    color: _tab == value ? matchPageRed : matchPageInk,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: _tab == value ? matchPageRed : matchPageInk,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  color: _tab == value ? Colors.white : matchPageInk,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     ),
   );
 
+  static bool _isUnavailable(Fixture fixture) =>
+      [
+        'cancelled',
+        'canceled',
+        'postponed',
+      ].contains(fixture.matchStatus.trim().toLowerCase()) ||
+      [
+        'cancelled',
+        'canceled',
+        'postponed',
+      ].contains(fixture.section.trim().toLowerCase());
+
   static bool _isLive(Fixture fixture) =>
-      fixturePhase(fixture, DateTime.now()) == FeedMatchPhase.live;
+      !_isUnavailable(fixture) &&
+      !_isMarkedFinal(fixture) &&
+      [
+        fixture.matchStatus,
+        fixture.section,
+        fixture.journeyStage,
+      ].any((value) => value.trim().toLowerCase() == 'live');
+
+  static bool _isMarkedFinal(Fixture fixture) =>
+      fixture.section.trim().toLowerCase() == 'completed' ||
+      fixture.journeyStage.trim().toLowerCase() == 'report' ||
+      [
+        'completed',
+        'finished',
+        'full time',
+        'full-time',
+        'ft',
+      ].contains(fixture.matchStatus.trim().toLowerCase());
+
+  static bool _isCompleted(Fixture fixture) =>
+      !_isUnavailable(fixture) &&
+      (_isMarkedFinal(fixture) || (fixture.played && !_isLive(fixture)));
+
+  static bool _isUpcoming(Fixture fixture, DateTime now) {
+    if (_isUnavailable(fixture) || _isCompleted(fixture)) return false;
+    if (_isLive(fixture)) return true;
+    final date = _parseFixtureDate(fixture.date);
+    if (date == null) return true;
+    final kickoff = matchKickoffMinutes(fixture.time);
+    if (kickoff == null) return !date.isBefore(indiaDate(now));
+    return date.add(Duration(minutes: kickoff - 330)).isAfter(now);
+  }
 
   static DateTime? _parseFixtureDate(String str) {
     final trimmed = str.trim();
     if (trimmed.isEmpty) return null;
 
     if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(trimmed)) {
-      try {
-        return DateTime.parse(trimmed.substring(0, 10));
-      } catch (_) {}
+      final iso = trimmed.substring(0, 10);
+      final date = DateTime.tryParse('${iso}T00:00:00Z');
+      return date?.toIso8601String().substring(0, 10) == iso ? date : null;
     }
 
     const monthMap = {
@@ -351,21 +430,23 @@ class _MatchesScreenState extends State<MatchesScreen> {
       'dec': 12,
     };
 
-    final match = RegExp(r'(\d{1,2})\s+([a-zA-Z]{3})(?:\s+(\d{4}))?')
+    final match = RegExp(r'(\d{1,2})\s+([a-zA-Z]{3})\s+(\d{4})')
         .firstMatch(trimmed);
     if (match != null) {
       final day = int.tryParse(match.group(1)!) ?? 1;
-      final mon = monthMap[match.group(2)!.toLowerCase()] ?? 1;
-      final yr = match.group(3) != null
-          ? int.tryParse(match.group(3)!) ?? DateTime.now().year
-          : DateTime.now().year;
-      return DateTime(yr, mon, day);
+      final mon = monthMap[match.group(2)!.toLowerCase()];
+      if (mon == null) return null;
+      final yr = int.parse(match.group(3)!);
+      final date = DateTime.utc(yr, mon, day);
+      return date.month == mon && date.day == day ? date : null;
     }
     return null;
   }
 
   void _openFixture(BuildContext context, Fixture fixture) {
-    final phase = fixturePhase(fixture, DateTime.now());
+    final phase = _isLive(fixture)
+        ? FeedMatchPhase.live
+        : fixturePhase(fixture, DateTime.now());
     final Widget page = switch (phase) {
       FeedMatchPhase.preview => MatchPreviewScreen(fixture: fixture),
       FeedMatchPhase.live => LiveMatchScreen(fixture: fixture),
@@ -382,8 +463,11 @@ class _MatchesScreenState extends State<MatchesScreen> {
   }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            MatchDetailScreen(fixture: fixture, playHighlights: playHighlights),
+        builder: (_) => MatchDetailScreen(
+          fixture: fixture,
+          playHighlights: playHighlights,
+          showReport: true,
+        ),
       ),
     );
   }

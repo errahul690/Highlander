@@ -263,10 +263,13 @@ class Fixture {
     required this.venue,
     required this.round,
     required this.section,
+    this.previousMatchDate = '',
+    this.previousMatchTime = '',
     this.homeScore,
     this.awayScore,
     this.homeScoreText = '',
     this.awayScoreText = '',
+    this.competition = '',
     this.heading = '',
     this.homeAway = '',
     this.homeLogo = '',
@@ -307,6 +310,8 @@ class Fixture {
   final String away;
   final String date;
   final String time;
+  final String previousMatchDate;
+  final String previousMatchTime;
   final String venue;
   final String round;
   final String section;
@@ -314,6 +319,7 @@ class Fixture {
   final int? awayScore;
   final String homeScoreText;
   final String awayScoreText;
+  final String competition;
   String get homeScoreDisplay =>
       homeScoreText.trim().isNotEmpty ? homeScoreText : '${homeScore ?? '—'}';
   String get awayScoreDisplay =>

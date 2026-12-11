@@ -10,10 +10,12 @@ class MatchTeamCrest extends StatelessWidget {
     required this.team,
     this.logo = '',
     this.size = 58,
+    this.showDisc = true,
   });
 
   final String team, logo;
   final double size;
+  final bool showDisc;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +24,28 @@ class MatchTeamCrest extends StatelessWidget {
         : team.toLowerCase().contains('kerala')
         ? 'assets/images/kerala-blasters-logo.png'
         : null;
+    final content = logo.trim().isEmpty && asset != null
+        ? Image.asset(asset, fit: BoxFit.contain)
+        : logo.trim().isNotEmpty || showDisc
+        ? ClubCrest(
+            team: team,
+            logo: logo.trim(),
+            size: showDisc ? size * .8 : size,
+            disc: false,
+          )
+        : Text(
+            _teamInitials(team),
+            style: TextStyle(
+              color: const Color(0xFF20202A),
+              fontWeight: FontWeight.w800,
+              fontSize: size * .28,
+            ),
+          );
+
+    if (!showDisc) {
+      return SizedBox(width: size, height: size, child: content);
+    }
+
     return Container(
       width: size,
       height: size,
@@ -32,14 +56,15 @@ class MatchTeamCrest extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: const Color(0xFFE3DFE8)),
       ),
-      child: logo.trim().isEmpty && asset != null
-          ? Image.asset(asset, fit: BoxFit.contain)
-          : ClubCrest(
-              team: team,
-              logo: logo.trim(),
-              size: size * .8,
-              disc: false,
-            ),
+      child: content,
     );
   }
+}
+
+String _teamInitials(String team) {
+  final words = team
+      .split(' ')
+      .where((word) => word.isNotEmpty && word.toLowerCase() != 'fc')
+      .toList();
+  return words.take(2).map((word) => word[0]).join().toUpperCase();
 }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/shared/widgets/club_header.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 
 import 'package:Highlanders/shared/models/club_content.dart';
+import 'package:Highlanders/features/matches/utils/match_competition.dart';
 
 import 'package:Highlanders/features/matches/widgets/match_page_cards.dart';
 import 'package:Highlanders/features/matches/widgets/match_photo_gallery.dart';
@@ -26,39 +28,50 @@ class MatchReportScreen extends StatefulWidget {
   State<MatchReportScreen> createState() => _MatchReportScreenState();
 }
 
+enum _ReportTab {
+  report('Overview', Icons.article_outlined),
+  stats('Stats', Icons.bar_chart_rounded),
+  lineups('Line-ups', Icons.groups_outlined),
+  timeline('Key Moments', Icons.timeline_rounded),
+  photos('Photos', Icons.photo_library_outlined);
+
+  const _ReportTab(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
 class _MatchReportScreenState extends State<MatchReportScreen> {
   late bool _playing;
-  ScrollController? _scrollController;
-  final _headerScrollController = ScrollController();
+  _ReportTab _selected = _ReportTab.report;
+  final _scrollController = ScrollController();
   final _overviewKey = GlobalKey();
   Fixture get f => widget.fixture;
 
   @override
   void initState() {
     super.initState();
-    final source = f.highlightsUrl.isNotEmpty
-        ? f.highlightsUrl
-        : matchHighlightsSource(f);
+    final source = matchHighlightsSource(f);
     _playing = widget.playHighlights && source.isNotEmpty;
   }
 
   void _playHighlights() {
     setState(() => _playing = true);
-    _scrollController?.animateTo(
-      0,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
-    _headerScrollController.animateTo(
-      0,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
+    if (_scrollController.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(0);
+      } else {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    }
   }
 
   @override
   void dispose() {
-    _headerScrollController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -72,11 +85,20 @@ class _MatchReportScreenState extends State<MatchReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final source = f.highlightsUrl.isNotEmpty
-        ? f.highlightsUrl
-        : matchHighlightsSource(f);
+    final source = matchHighlightsSource(f);
+    final tabs = [
+      _ReportTab.report,
+      if (f.details.stats.isNotEmpty) _ReportTab.stats,
+      if (widget.lineups != null &&
+          (f.details.homeLineup.isNotEmpty || f.details.awayLineup.isNotEmpty))
+        _ReportTab.lineups,
+      if (f.details.events.isNotEmpty) _ReportTab.timeline,
+      if (MatchPhotoGallery.displayImages(f.images).isNotEmpty)
+        _ReportTab.photos,
+    ];
+    final selected = tabs.contains(_selected) ? _selected : _ReportTab.report;
     return ClubScaffold(
-      scrollController: _headerScrollController,
+      scrollBehindHeader: false,
       backgroundColor: const Color(0xFFFAF9F6),
       appBar: const ClubHeader(
         title: 'Match Report',
@@ -85,110 +107,103 @@ class _MatchReportScreenState extends State<MatchReportScreen> {
         showSearch: false,
         showSupport: false,
       ),
-      body: Builder(
-        builder: (context) {
-          _scrollController = PrimaryScrollController.of(context);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-            children: [
-              Container(
-                key: const ValueKey('match-report-card'),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF162B3D),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: _playing && source.isNotEmpty
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            height: 38,
-                            padding: const EdgeInsets.only(left: 12, right: 6),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF0C1722),
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: Color(0xFF243442),
-                                  width: .5,
+      body: DefaultTabController(
+        key: ValueKey(tabs.map((tab) => tab.name).join(',')),
+        length: tabs.length,
+        initialIndex: tabs.indexOf(selected),
+        child: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              sliver: SliverToBoxAdapter(
+                child: Container(
+                  key: const ValueKey('match-report-card'),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF162B3D),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: _playing && source.isNotEmpty
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              padding: const EdgeInsets.only(
+                                left: 12,
+                                right: 4,
+                              ),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF0C1722),
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: Color(0xFF243442),
+                                    width: .5,
+                                  ),
                                 ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.play_circle_outline_rounded,
-                                  color: Color(0xFFEC424B),
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 7),
-                                const Text(
-                                  'Highlights',
-                                  style: TextStyle(
-                                    color: Color(0xFFF1F4F7),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const Spacer(),
-                                IconButton(
-                                  key: const ValueKey('close-match-highlights'),
-                                  tooltip: 'Close highlights',
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 28,
-                                    height: 28,
-                                  ),
-                                  padding: EdgeInsets.zero,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0xFF25313D),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  color: Colors.white,
-                                  onPressed: () =>
-                                      setState(() => _playing = false),
-                                  icon: const Icon(
-                                    Icons.close_rounded,
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.play_circle_outline_rounded,
+                                    color: Color(0xFFEC424B),
                                     size: 16,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 7),
+                                  const Expanded(
+                                    child: Text(
+                                      'Highlights',
+                                      style: TextStyle(
+                                        color: Color(0xFFF1F4F7),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: const ValueKey(
+                                      'close-match-highlights',
+                                    ),
+                                    tooltip: 'Close highlights',
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 48,
+                                      height: 48,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: const Color(0xFF25313D),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    color: Colors.white,
+                                    onPressed: () =>
+                                        setState(() => _playing = false),
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          MatchHighlightsPlayer(
-                            key: ValueKey(source),
-                            source: source,
-                          ),
-                        ],
-                      )
-                    : _hero(),
-              ),
-              const SizedBox(height: 18),
-              KeyedSubtree(key: _overviewKey, child: _overview()),
-              const SizedBox(height: 22),
-              if (f.details.stats.isNotEmpty)
-                _details(
-                  'Match stats',
-                  Column(
-                    children: f.details.stats
-                        .map(
-                          (stat) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: MatchStatComparison(stat: stat),
-                          ),
+                            MatchHighlightsPlayer(
+                              key: ValueKey(source),
+                              source: source,
+                            ),
+                          ],
                         )
-                        .toList(),
-                  ),
+                      : Builder(builder: _hero),
                 ),
-              if (widget.lineups != null &&
-                  (f.details.homeLineup.isNotEmpty ||
-                      f.details.awayLineup.isNotEmpty))
-                _details('Line-ups', widget.lineups!),
-              if (f.details.events.isNotEmpty)
-                _details('Match timeline', MatchTimeline(fixture: f)),
-            ],
-          );
-        },
+              ),
+            ),
+            PinnedHeaderSliver(child: _tabBar(tabs, selected)),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              sliver: SliverToBoxAdapter(child: _tabContent(selected)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -196,280 +211,264 @@ class _MatchReportScreenState extends State<MatchReportScreen> {
   Widget _overview() {
     final summary = f.summary.trim();
     final title = f.reportTitle.trim();
-    final heading = f.heading.trim();
-    final showHeading =
-        heading.isNotEmpty && heading.toLowerCase() != title.toLowerCase();
-    final showReport = storyHasText(f.report) && f.report.trim() != summary;
-    const momentLabels = {
-      'goal': 'Goal',
-      'own_goal': 'Own goal',
-      'penalty': 'Penalty',
-      'missed_penalty': 'Penalty missed',
-      'red_card': 'Red card',
-      'var': 'VAR decision',
-      'other': 'Key moment',
-    };
-    final moments = f.details.events
-        .where(
-          (event) => [
-            'goal',
-            'own_goal',
-            'penalty',
-            'missed_penalty',
-            'red_card',
-            'var',
-            'other',
-          ].contains(event.type),
-        )
-        .take(8)
-        .toList();
-    final hasOverview =
-        showHeading ||
-        title.isNotEmpty ||
-        summary.isNotEmpty ||
-        showReport ||
-        f.images.isNotEmpty ||
-        moments.isNotEmpty;
-    if (!hasOverview) return const SizedBox.shrink();
+    final competition = matchCompetition(f);
+    final showCompetition = competition != 'Competition not available';
+    final report = f.report.trim();
+    final showReport =
+        storyHasText(report) && report != summary && report != title;
+    if (!showCompetition && title.isEmpty && summary.isEmpty && !showReport) {
+      return const Center(child: Text('Match report not available yet.'));
+    }
+
     return Container(
       key: const ValueKey('match-report-overview'),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE7E2DC)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0C172433),
-            blurRadius: 22,
-            offset: Offset(0, 8),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFECEE),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(
-                  Icons.article_outlined,
-                  size: 18,
-                  color: Color(0xFFD91624),
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Match overview',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF172433),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (showHeading) ...[
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF1F2),
-                borderRadius: BorderRadius.circular(6),
-              ),
+          if (showCompetition)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                heading.toUpperCase(),
+                competition,
                 style: const TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFFD91624),
+                  color: brandAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          ],
-          if (title.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(
-              title,
+          Semantics(
+            header: true,
+            child: Text(
+              title.isEmpty ? 'Match overview' : title,
               style: const TextStyle(
-                fontSize: 22,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -.3,
+                fontSize: 21,
+                height: 1.24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.2,
                 color: Color(0xFF172433),
               ),
             ),
-          ],
+          ),
           if (summary.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 3),
               decoration: BoxDecoration(
-                color: const Color(0xFFFAF6F3),
-                borderRadius: const BorderRadius.only(
-                  topRight: Radius.circular(12),
-                  bottomRight: Radius.circular(12),
-                ),
-                border: const Border(
-                  left: BorderSide(color: Color(0xFFD91624), width: 3),
-                ),
+                color: const Color(0xFFFAF7F6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFF0E5E7)),
               ),
               child: StoryHtml(
                 html: summary,
+                paragraphSpacing: 6,
                 style: const TextStyle(
-                  fontSize: 14.5,
-                  height: 1.55,
+                  fontSize: 15,
+                  height: 1.5,
                   fontWeight: FontWeight.w400,
                   color: Color(0xFF2C3848),
                 ),
               ),
             ),
           ],
-          if (f.images.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            MatchPhotoGallery(images: f.images),
-          ],
           if (showReport) ...[
             const SizedBox(height: 16),
+            _sectionHeading('Full Report'),
+            const SizedBox(height: 8),
             StoryHtml(
-              html: f.report,
+              html: report,
+              omitLeadingHeading: title,
+              paragraphSpacing: 10,
               style: const TextStyle(
-                fontSize: 15,
-                height: 1.7,
-                color: Color(0xFF3E4854),
+                fontSize: 15.5,
+                height: 1.48,
+                color: Color(0xFF293340),
               ),
             ),
-          ],
-          if (moments.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.only(top: 22, bottom: 12),
-              child: Text(
-                'KEY MOMENTS',
-                style: TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 1.2,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF172433),
-                ),
-              ),
-            ),
-            for (final event in moments)
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFAFBFC),
-                  border: Border.all(color: const Color(0xFFEDF0F3)),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 48,
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFECEE),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        "${event.minute}'",
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFFD91624),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            event.player.isEmpty
-                                ? momentLabels[event.type] ?? 'Key moment'
-                                : event.player,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            [
-                              if (event.team == 'home') f.home,
-                              if (event.team == 'away') f.away,
-                              momentLabels[event.type] ?? 'Key moment',
-                              if (event.detail.isNotEmpty) event.detail,
-                            ].join(' · '),
-                            style: const TextStyle(
-                              fontSize: 11,
-                              height: 1.5,
-                              color: Color(0xFF748397),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ],
       ),
     );
   }
 
-  Widget _details(String title, Widget child) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(13),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        childrenPadding: const EdgeInsets.all(14),
-        children: [child],
+  Widget _sectionHeading(String title) => Semantics(
+    header: true,
+    child: Text(
+      title,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF172433),
       ),
     ),
   );
 
-  void _readReport() {
-    final section = _overviewKey.currentContext;
-    if (section != null) {
+  Widget _tabBar(List<_ReportTab> tabs, _ReportTab selected) => ColoredBox(
+    color: const Color(0xFFFAF9F6),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE9E0E5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(3, 2, 3, 0),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScaler = MediaQuery.textScalerOf(context);
+              const labelSize = 12.0;
+              const labelStyle = TextStyle(
+                fontSize: labelSize,
+                fontWeight: FontWeight.w700,
+              );
+              final measure = TextPainter(
+                textDirection: Directionality.of(context),
+                textScaler: textScaler,
+                maxLines: 1,
+              );
+              var itemWidth = 48.0;
+              for (final tab in tabs) {
+                measure.text = TextSpan(
+                  text: tab.label,
+                  style: DefaultTextStyle.of(context).style.merge(labelStyle),
+                );
+                measure.layout();
+                itemWidth = (measure.width + 12)
+                    .clamp(itemWidth, double.infinity)
+                    .toDouble();
+              }
+              measure.dispose();
+              final scrollable = constraints.maxWidth < tabs.length * itemWidth;
+              return TabBar(
+                isScrollable: scrollable,
+                tabAlignment: scrollable
+                    ? TabAlignment.start
+                    : TabAlignment.fill,
+                labelPadding: EdgeInsets.symmetric(
+                  horizontal: scrollable ? 12 : 5,
+                ),
+                labelColor: const Color(0xFF780022),
+                unselectedLabelColor: const Color(0xFF586675),
+                labelStyle: labelStyle,
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: labelSize,
+                  fontWeight: FontWeight.w600,
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicatorPadding: const EdgeInsets.symmetric(horizontal: 12),
+                indicator: const UnderlineTabIndicator(
+                  borderSide: BorderSide(color: brandAccent, width: 2.5),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
+                ),
+                dividerHeight: 0,
+                onTap: (index) => setState(() => _selected = tabs[index]),
+                tabs: [
+                  for (final tab in tabs)
+                    Tab(
+                      key: ValueKey('match-report-tab-${tab.name}'),
+                      height: 46 + textScaler.scale(labelSize) * 1.2,
+                      iconMargin: const EdgeInsets.only(bottom: 1),
+                      icon: Container(
+                        width: 32,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: tab == selected
+                              ? const Color(0xFFF8EAF0)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Icon(tab.icon, size: 18),
+                      ),
+                      text: tab.label,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+  Widget _tabContent(_ReportTab selected) => switch (selected) {
+    _ReportTab.report => KeyedSubtree(key: _overviewKey, child: _overview()),
+    _ReportTab.stats => _tabCard(
+      'Match stats',
+      Column(
+        children: [
+          for (final stat in f.details.stats)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: MatchStatComparison(stat: stat),
+            ),
+        ],
+      ),
+    ),
+    _ReportTab.lineups => _tabCard('Line-ups', widget.lineups!),
+    _ReportTab.timeline => _tabCard(
+      'Key Moments',
+      MatchTimeline(fixture: f),
+    ),
+    _ReportTab.photos => _tabCard(null, MatchPhotoGallery(images: f.images)),
+  };
+
+  Widget _tabCard(String? title, Widget child) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFFE7E2DC)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null) ...[
+          _sectionHeading(title),
+          const SizedBox(height: 12),
+        ],
+        child,
+      ],
+    ),
+  );
+
+  void _showReport(BuildContext tabContext) {
+    if (_selected != _ReportTab.report) {
+      setState(() => _selected = _ReportTab.report);
+      DefaultTabController.of(tabContext).animateTo(0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final section = _overviewKey.currentContext;
+      if (!mounted || section == null) return;
       Scrollable.ensureVisible(
         section,
-        duration: const Duration(milliseconds: 250),
+        alignment: .12,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
         curve: Curves.easeOut,
       );
-    }
+    });
   }
 
-  Widget _hero() => MatchPageHero(
+  Widget _hero(BuildContext tabContext) => MatchPageHero(
     key: const ValueKey('match-report-hero'),
     fixture: f,
-    onOpen: _readReport,
-    showReportAction: false,
+    resultLabel: 'Result',
+    onOpen: () => _showReport(tabContext),
+    showNavigationAction: false,
     minHeight: 210,
     onHighlights:
-        (f.highlightsUrl.isNotEmpty || matchHighlightsSource(f).isNotEmpty)
+        matchHighlightsSource(f).isNotEmpty
         ? _playHighlights
         : null,
   );

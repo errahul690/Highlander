@@ -44,6 +44,7 @@ class UserAvatar extends StatelessWidget {
       final ImageProvider photoProvider = savedPhoto == null
           ? NetworkImage(url)
           : MemoryImage(savedPhoto);
+      final initials = JerseyAvatarFallback(name: label);
       final avatar = CircleAvatar(
         radius: radius,
         backgroundColor: backgroundColor,
@@ -51,12 +52,12 @@ class UserAvatar extends StatelessWidget {
           child: SizedBox.square(
             dimension: radius * 2,
             child: url.isEmpty
-                ? _initial(label)
+                ? initials
                 : Image(
                     image: photoProvider,
                     key: ValueKey(own ? '$url:$revision' : url),
                     fit: BoxFit.cover,
-                    errorBuilder: (_, error, stack) => _initial(label),
+                    errorBuilder: (_, error, stack) => initials,
                   ),
           ),
         ),
@@ -108,15 +109,100 @@ class UserAvatar extends StatelessWidget {
       );
     },
   );
+}
 
-  Widget _initial(String label) => Center(
-    child: Text(
-      label.trim().characters.firstOrNull?.toUpperCase() ?? 'H',
-      style: TextStyle(
-        color: foregroundColor,
-        fontWeight: FontWeight.w700,
-        fontSize: radius * .75,
+class JerseyAvatarFallback extends StatelessWidget {
+  const JerseyAvatarFallback({super.key, required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    final first = parts.first.characters.firstOrNull ?? 'H';
+    final last = parts.length > 1 ? parts.last.characters.firstOrNull : null;
+    final initials = last == null ? first : '$first$last';
+
+    return Center(
+      child: FractionallySizedBox(
+        widthFactor: .94,
+        heightFactor: .94,
+        child: FittedBox(
+          child: SizedBox.square(
+            dimension: 72,
+            child: CustomPaint(
+              painter: const _JerseyPainter(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 19, 18, 8),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      initials.toUpperCase(),
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontFamily: 'Gilroy',
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _JerseyPainter extends CustomPainter {
+  const _JerseyPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 72, size.height / 72);
+    final jersey = Path()
+      ..moveTo(25, 10)
+      ..quadraticBezierTo(36, 17, 47, 10)
+      ..lineTo(58, 15)
+      ..lineTo(69, 28)
+      ..lineTo(58, 38)
+      ..lineTo(53, 33)
+      ..lineTo(53, 61)
+      ..quadraticBezierTo(36, 64, 19, 61)
+      ..lineTo(19, 33)
+      ..lineTo(14, 38)
+      ..lineTo(3, 28)
+      ..lineTo(14, 15)
+      ..close();
+    canvas.drawShadow(jersey, const Color(0x55450017), 2, false);
+    canvas.drawPath(jersey, Paint()..color = const Color(0xFFA50034));
+    canvas.save();
+    canvas.clipPath(jersey);
+    final stripe = Paint()..color = const Color(0xFF780022);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 25, 72), stripe);
+    canvas.drawRect(const Rect.fromLTWH(47, 0, 25, 72), stripe);
+    final trim = Paint()
+      ..color = const Color(0xFFF8EAF0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    canvas.drawPath(
+      Path()
+        ..moveTo(25, 11)
+        ..quadraticBezierTo(36, 22, 47, 11),
+      trim,
+    );
+    canvas.drawLine(const Offset(5, 28), const Offset(14, 36), trim);
+    canvas.drawLine(const Offset(67, 28), const Offset(58, 36), trim);
+    canvas.restore();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_JerseyPainter oldDelegate) => false;
 }

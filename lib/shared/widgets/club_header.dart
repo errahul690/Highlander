@@ -25,6 +25,8 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
     this.showSupport = true,
     this.uppercaseTitle = false,
     this.titleFontSize,
+    this.toolbarHeight = 72,
+    this.background,
     this.backButtonWidth = 44,
     this.trailingPadding = 16,
     this.actions = const [],
@@ -37,6 +39,8 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
   final bool showBack, embedded, showNotifications, showSearch, showLogo;
   final bool showSupport, uppercaseTitle;
   final double? titleFontSize;
+  final double toolbarHeight;
+  final Widget? background;
   final double backButtonWidth;
   final double trailingPadding;
   final VoidCallback? onBack;
@@ -45,10 +49,12 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> trailing;
 
   @override
-  Size get preferredSize => Size.fromHeight(80 + (actions.isEmpty ? 0 : 44));
+  Size get preferredSize =>
+      Size.fromHeight(toolbarHeight + 8 + (actions.isEmpty ? 0 : 44));
 
   @override
   Widget build(BuildContext context) {
+    const actionWidth = 30.0;
     final toolbarOffset = Offset(
       0,
       Theme.of(context).platform == TargetPlatform.iOS ? -10 : 0,
@@ -56,7 +62,7 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
     Widget alignToolbar(Widget child) =>
         Transform.translate(offset: toolbarOffset, child: child);
     final bar = AppBar(
-      toolbarHeight: 72,
+      toolbarHeight: toolbarHeight,
       elevation: 0,
       scrolledUnderElevation: 0,
       backgroundColor: Colors.transparent,
@@ -85,25 +91,27 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
               ),
             )
           : null,
-      flexibleSpace: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/header-edge.png',
-            fit: BoxFit.fill,
-            excludeFromSemantics: true,
+      flexibleSpace:
+          background ??
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                'assets/images/header-edge.png',
+                fit: BoxFit.fill,
+                excludeFromSemantics: true,
+              ),
+              Positioned.fill(
+                bottom: 4,
+                child: Image.asset(
+                  'assets/images/header-background.png',
+                  fit: BoxFit.fill,
+                  excludeFromSemantics: true,
+                ),
+              ),
+              const CustomPaint(painter: _HeaderStripes()),
+            ],
           ),
-          Positioned.fill(
-            bottom: 4,
-            child: Image.asset(
-              'assets/images/header-background.png',
-              fit: BoxFit.fill,
-              excludeFromSemantics: true,
-            ),
-          ),
-          const CustomPaint(painter: _HeaderStripes()),
-        ],
-      ),
       title: alignToolbar(
         titleWidget ??
             Row(
@@ -166,66 +174,47 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
         for (final action in <Widget>[
           ...trailing,
           if (showSearch)
-            HeaderActionVisibility(
-              kind: 'search',
-              child: IconButton(
-                key: const ValueKey('header-search'),
-                tooltip: 'Search',
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 40,
-                ),
-                style: IconButton.styleFrom(
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(32, 40),
-                  padding: EdgeInsets.zero,
-                ),
-                padding: EdgeInsets.zero,
-                onPressed: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
-                icon: const HeaderActionIcon(
-                  kind: 'search',
-                  fallback: Icons.search_rounded,
-                  size: 26,
-                ),
+            IconButton(
+              key: const ValueKey('header-search'),
+              tooltip: 'Search',
+              constraints: BoxConstraints.tightFor(
+                width: actionWidth,
+                height: 40,
               ),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: Size(actionWidth, 40),
+                padding: EdgeInsets.zero,
+              ),
+              padding: EdgeInsets.zero,
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
+              icon: const ClubHeaderIcon(icon: Icons.search_rounded),
             ),
           if (showSupport) const CustomerSupportButton(),
           if (showNotifications)
-            HeaderActionVisibility(
-              kind: 'notifications',
-              child: IconButton(
-                key: const ValueKey('header-notifications'),
-                tooltip: 'Notifications',
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 40,
-                ),
-                style: IconButton.styleFrom(
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(32, 40),
-                  padding: EdgeInsets.zero,
-                ),
+            IconButton(
+              key: const ValueKey('header-notifications'),
+              tooltip: 'Notifications',
+              constraints: BoxConstraints.tightFor(
+                width: actionWidth,
+                height: 40,
+              ),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: Size(actionWidth, 40),
                 padding: EdgeInsets.zero,
-                onPressed: () => AlertsScreen.open(context),
-                icon: ValueListenableBuilder<int>(
-                  valueListenable: ChatUpdates.instance.unreadNotifications,
-                  builder: (_, count, _) => Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      const HeaderActionIcon(
-                        kind: 'notifications',
-                        fallback: Icons.notifications_none_rounded,
-                      ),
-                      if (count > 0)
-                        const Positioned(
-                          right: -2,
-                          top: -2,
-                          child: NotificationUnreadDot(),
-                        ),
-                    ],
-                  ),
+              ),
+              padding: EdgeInsets.zero,
+              onPressed: () => AlertsScreen.open(context),
+              icon: ValueListenableBuilder<int>(
+                valueListenable: ChatUpdates.instance.unreadNotifications,
+                builder: (_, count, _) => ClubHeaderIcon(
+                  icon: count > 0
+                      ? Icons.notifications_rounded
+                      : Icons.notifications_outlined,
+                  unreadCount: count,
                 ),
               ),
             ),

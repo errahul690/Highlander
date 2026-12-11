@@ -36,26 +36,28 @@ class PostPager extends ChangeNotifier {
   Map<String, dynamic> response = {};
   bool loading = false, hasMore = true;
   String? error, _cursor;
+  Object? failure;
   String? refreshError;
   int _generation = 0;
   bool _disposed = false, _failedReset = true;
   Future<void>? _refreshing;
   bool get refreshing => loading && _failedReset;
 
-  Future<void> refresh() {
+  Future<void> refresh({bool discardCurrent = false}) {
     if (_disposed) return Future.value();
-    if (_refreshing != null) return _refreshing!;
-    final operation = _refresh();
+    if (_refreshing != null && !discardCurrent) return _refreshing!;
+    if (discardCurrent) {
+      posts = [];
+      response = {};
+      hasMore = true;
+      _cursor = null;
+    }
+    late final Future<void> operation;
+    operation = _load(reset: true).whenComplete(() {
+      if (identical(_refreshing, operation)) _refreshing = null;
+    });
     _refreshing = operation;
     return operation;
-  }
-
-  Future<void> _refresh() async {
-    try {
-      await _load(reset: true);
-    } finally {
-      _refreshing = null;
-    }
   }
 
   Future<void> next() async {
@@ -71,6 +73,7 @@ class PostPager extends ChangeNotifier {
     _failedReset = reset;
     loading = true;
     error = null;
+    failure = null;
     refreshError = null;
     notifyListeners();
     try {
@@ -109,8 +112,9 @@ class PostPager extends ChangeNotifier {
       hasMore = more;
       // Pictures must not turn a successful page into a failed load.
       unawaited(_warmPostPhotos(page).catchError((Object _) {}));
-    } catch (_) {
+    } catch (cause) {
       if (!_disposed && generation == _generation) {
+        failure = cause;
         if (reset && posts.isNotEmpty) {
           refreshError = 'Could not refresh. Showing previously loaded posts.';
         } else {

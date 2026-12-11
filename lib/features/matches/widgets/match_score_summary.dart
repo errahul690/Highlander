@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/shared/models/club_content.dart';
+import 'package:Highlanders/features/matches/utils/match_competition.dart';
 import 'package:Highlanders/shared/widgets/club_crest.dart';
 import 'package:Highlanders/features/matches/widgets/match_card_veil.dart';
 
@@ -38,8 +39,9 @@ class MatchScoreSummary extends StatelessWidget {
     final dateLabel = date == null
         ? fixture.date
         : '${date.day} ${months[date.month - 1]}';
-    final competition = fixture.heading.trim().isNotEmpty
-        ? fixture.heading.trim()
+    final competitionName = matchCompetition(fixture);
+    final competition = competitionName != 'Competition not available'
+        ? competitionName
         : fixture.round == 'Other'
         ? ''
         : fixture.round.trim();

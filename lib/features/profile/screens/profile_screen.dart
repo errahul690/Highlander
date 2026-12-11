@@ -9,8 +9,9 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:flutter/material.dart';
 
-import 'package:Highlanders/shared/widgets/club_header.dart';
 import 'package:Highlanders/features/profile/widgets/profile_identity_header.dart';
+import 'package:Highlanders/core/media/media_cache.dart';
+import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/posts/data/posts_api.dart';
 
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
@@ -21,12 +22,9 @@ import 'package:http/http.dart' as http;
 import 'package:Highlanders/core/network/realtime_client.dart';
 import 'package:Highlanders/core/session/session.dart';
 import 'package:Highlanders/features/auth/data/otp_api.dart';
-import 'package:Highlanders/features/feed/data/feed_store.dart';
-import 'package:Highlanders/core/notifications/message_alerts.dart';
 import 'package:Highlanders/shared/data/club_repository.dart';
 import 'package:Highlanders/features/posts/data/post_pager.dart';
 import 'package:Highlanders/features/posts/widgets/post_list_view.dart';
-import 'package:Highlanders/features/auth/screens/login_screen.dart';
 import 'package:Highlanders/features/settings/screens/settings_screen.dart';
 import 'package:Highlanders/features/profile/screens/edit_profile_screen.dart';
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
@@ -51,6 +49,8 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late final http.Client _client;
   late final PostPager _pager;
+  final _scroll = ScrollController();
+  final _heroKey = GlobalKey();
   StreamSubscription<Map<String, dynamic>>? _postsSubscription;
   int? _postCount, _followersCount, _followingCount;
   String _section = 'posts';
@@ -61,6 +61,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final Set<String> _relationshipSaving = {};
   int _peopleRequest = 0, _countsRequest = 0;
   bool _uploadingCover = false;
+  bool _restoringCover = true;
   int _coverRevision = 0;
 
   @override
@@ -81,7 +82,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     )..addListener(_pageChanged);
     _loadUserPosts();
     _loadCounts();
-    unawaited(_restoreCover());
+    unawaited(_prepareCover());
     _postsSubscription = RealtimeClient.instance.settingsChanges.listen((
       event,
     ) {
@@ -106,6 +107,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void dispose() {
     _postsSubscription?.cancel();
     _pager.dispose();
+    _scroll.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -514,41 +516,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
   );
 
-  Widget _profileAction({
-    required Key key,
-    required String tooltip,
-    required IconData icon,
-    required VoidCallback onPressed,
-  }) => IconButton(
-    key: key,
-    tooltip: tooltip,
-    onPressed: onPressed,
-    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-    padding: EdgeInsets.zero,
-    style: IconButton.styleFrom(
-      foregroundColor: brandAccent,
-      backgroundColor: const Color(0xFFF7E4EB),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    ),
-    icon: Icon(icon, size: 22),
-  );
-
-  Widget _profileActions() => Row(
-    mainAxisSize: MainAxisSize.min,
+  Widget _profileActions() => Wrap(
+    alignment: WrapAlignment.end,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
+    runSpacing: 4,
     children: [
-      _profileAction(
+      FilledButton.icon(
         key: const ValueKey('profile-edit-btn'),
-        tooltip: 'Edit Profile',
-        icon: Icons.edit_outlined,
         onPressed: _openEditProfile,
+        icon: const Icon(Icons.edit_outlined, size: 15),
+        label: const Text('Edit Profile', textAlign: TextAlign.center),
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF780022),
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        ),
       ),
-      const SizedBox(width: 8),
-      _profileAction(
-        key: const ValueKey('profile-settings-btn'),
-        tooltip: 'Settings',
-        icon: Icons.settings_outlined,
-        onPressed: _openSettings,
+      Tooltip(
+        message: 'Settings',
+        child: OutlinedButton(
+          key: const ValueKey('profile-settings-btn'),
+          onPressed: _openSettings,
+          style: OutlinedButton.styleFrom(
+            fixedSize: const Size(48, 36),
+            minimumSize: const Size(48, 36),
+            padding: EdgeInsets.zero,
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF780022),
+            side: BorderSide.none,
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
+            shape: const StadiumBorder(),
+          ),
+          child: const Icon(Icons.settings_outlined, size: 17),
+        ),
       ),
     ],
   );
@@ -565,28 +572,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (updated == true && mounted) {
       setState(() {});
     }
-  }
-
-  Future<void> _logout() async {
-    try {
-      await MessageAlerts.stop();
-      await Session.logout();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not log out. Please try again.')),
-        );
-      }
-      return;
-    }
-    if (!mounted) return;
-    FeedStore.clear();
-    OtpApi.instance.mobileVerificationToken = '';
-    OtpApi.instance.emailVerificationToken = '';
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (_) => false,
-    );
   }
 
   String _getDisplayName() {
@@ -611,7 +596,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _restoreCover() async {
+  Future<void> _prepareCover() async {
+    final cache = MediaCache.instance;
+    var cover = Session.coverPhoto.trim();
+    if (cover.isEmpty) {
+      await _restoreCover(prefetch: false);
+      cover = Session.coverPhoto.trim();
+    } else {
+      unawaited(_restoreCover());
+    }
+    if (cover.isNotEmpty && cache.bytesFor(cover) == null) {
+      await cache.ensure(cover);
+    }
+    if (mounted) setState(() => _restoringCover = false);
+  }
+
+  Future<void> _restoreCover({bool prefetch = true}) async {
     final revision = _coverRevision;
     final userId = Session.userId;
     try {
@@ -625,6 +625,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final cover =
           '${data['cover_photo']?.toString().isNotEmpty == true ? data['cover_photo'] : data['coverImage'] ?? ''}';
       if (cover != Session.coverPhoto) {
+        if (prefetch && cover.trim().isNotEmpty) {
+          await MediaCache.instance.ensure(cover.trim());
+          if (!mounted ||
+              revision != _coverRevision ||
+              userId != Session.userId) {
+            return;
+          }
+        }
         await Session.updateDetails(coverPhoto: cover);
         if (mounted) setState(() {});
       }
@@ -668,24 +676,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Widget _profileHero(BuildContext context) => ProfileIdentityHeader(
-    key: const ValueKey('profile-hero'),
-    name: _getDisplayName(),
-    subtitle: Session.email.trim(),
-    cover: Session.coverPhoto,
-    coverKey: const ValueKey('profile-cover'),
-    onCoverEdit: _changeCover,
-    coverBusy: _uploadingCover,
-    avatarBuilder: (radius) => UserAvatar(
-      currentUser: true,
-      radius: radius,
-      backgroundColor: brandAccent,
-      foregroundColor: Colors.white,
-    ),
-    actions: _profileActions(),
-  );
+  Widget _profileHero(double inset) {
+    final location = Session.city.trim();
+    return ProfileIdentityHeader(
+      key: _heroKey,
+      name: _getDisplayName(),
+      subtitle: location,
+      subtitleIcon: Icons.location_on_outlined,
+      hasLocation: location.isNotEmpty,
+      cover: Session.coverPhoto,
+      coverKey: const ValueKey('profile-cover'),
+      scroll: _scroll,
+      inset: inset,
+      avatarBuilder: (radius) => UserAvatar(
+        currentUser: true,
+        radius: radius,
+        backgroundColor: const Color(0xFFF8EAF0),
+        foregroundColor: const Color(0xFF780022),
+      ),
+      actions: _profileActions(),
+      coverAction: IconButton(
+        key: const ValueKey('edit-profile-cover'),
+        tooltip: 'Change cover photo',
+        onPressed: _uploadingCover ? null : _changeCover,
+        style: IconButton.styleFrom(
+          backgroundColor: const Color(0x650F0A0D),
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0x650F0A0D),
+          minimumSize: const Size.square(34),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+        icon: _uploadingCover
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.add_a_photo_outlined, size: 16),
+      ),
+    );
+  }
 
-  Widget _profileStats() => ProfileStatsBar(
+  Widget _profileStats(double inset) => ProfileStatsBar(
+    inset: inset,
     counts: {
       'posts': _postCount?.toString() ?? '?',
       'followers': _followersCount?.toString() ?? '?',
@@ -696,103 +731,126 @@ class _ProfileScreenState extends State<ProfileScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, result) {
-      if (!didPop) _handleBack();
-    },
-    child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF7F6FB),
-        body: Stack(
-          children: [
-            RefreshIndicator(
-              onRefresh: _refresh,
-              color: brandAccent,
-              edgeOffset: MediaQuery.paddingOf(context).top + 80,
-              child: PostListView(
-                pager: _pager,
-                onChanged: _loadUserPosts,
-                showPosts: _section == 'posts',
-                alternative: _section == 'posts' ? null : _sectionContent(),
-                beforeHeader: _profileHero(context),
-                padding: EdgeInsets.fromLTRB(
-                  18,
-                  8,
-                  18,
-                  MediaQuery.paddingOf(context).bottom + 24,
-                ),
-                spacing: 6,
-                header: [
-                  _profileStats(),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 23,
-                        decoration: BoxDecoration(
-                          color: brandAccent,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
+  Widget build(BuildContext context) {
+    final inset = ((MediaQuery.sizeOf(context).width - 720) / 2)
+        .clamp(20.0, double.infinity)
+        .toDouble();
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: ListenableBuilder(
+        listenable: _scroll,
+        builder: (context, child) {
+          final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+          final coverHeight = ProfileIdentityHeader.coverHeight(
+            MediaQuery.sizeOf(context).width,
+          );
+          final style = !_restoringCover && offset < coverHeight - 12
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: style.copyWith(statusBarColor: Colors.transparent),
+            child: child!,
+          );
+        },
+        child: Scaffold(
+          backgroundColor: ProfileIdentityHeader.surface(context),
+          body: Stack(
+            children: [
+              if (_restoringCover)
+                const Positioned.fill(child: StartupLoader())
+              else
+                RefreshIndicator(
+                  onRefresh: _refresh,
+                  color: brandAccent,
+                  backgroundColor: ProfileIdentityHeader.surface(context),
+                  edgeOffset: MediaQuery.paddingOf(context).top + 48,
+                  child: PrimaryScrollController(
+                    controller: _scroll,
+                    child: PostListView(
+                      pager: _pager,
+                      onChanged: _loadUserPosts,
+                      showPosts: _section == 'posts',
+                      viewedProfileId: Session.userId,
+                      subtleCards: true,
+                      alternative: _section == 'posts'
+                          ? null
+                          : _sectionContent(),
+                      beforeHeader: _profileHero(inset),
+                      pinnedHeader: ListenableBuilder(
+                        listenable: _scroll,
+                        child: _profileStats(inset),
+                        builder: (context, child) {
+                          final hero = _heroKey.currentContext
+                              ?.findRenderObject();
+                          final topInset =
+                              MediaQuery.paddingOf(context).top + 48;
+                          final pinned =
+                              hero is RenderBox &&
+                              hero.hasSize &&
+                              _scroll.hasClients &&
+                              _scroll.offset >= hero.size.height - topInset;
+                          return ColoredBox(
+                            color: ProfileIdentityHeader.surface(context),
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                top: pinned ? topInset : 0,
+                              ),
+                              child: child,
+                            ),
+                          );
+                        },
                       ),
-                      const SizedBox(width: 9),
-                      Text(
-                        _section == 'posts'
-                            ? 'My Posts'
-                            : _section == 'followers'
-                            ? 'Followers'
-                            : 'Following',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF171717),
-                        ),
+                      padding: EdgeInsets.fromLTRB(
+                        inset,
+                        16,
+                        inset,
+                        MediaQuery.paddingOf(context).bottom + 18,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: ClubHeader(
-                title: 'Profile',
-                onBack: _handleBack,
-                embedded: true,
-                showSearch: true,
-                showNotifications: true,
-                showSupport: true,
-                uppercaseTitle: false,
-              ),
-            ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              child: SizedBox(
-                width: 80,
-                height: 36,
-                child: TextButton(
-                  onPressed: _logout,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.transparent,
-                  ),
-                  child: const Text(
-                    'Log out',
-                    style: TextStyle(color: Colors.transparent, fontSize: 1),
+                      spacing: 10,
+                      header: [
+                        if (_section != 'posts' || _pager.posts.isNotEmpty) ...[
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              _section == 'posts'
+                                  ? 'Recent posts'
+                                  : _section == 'followers'
+                                  ? 'Followers'
+                                  : 'Following',
+                              style: TextStyle(
+                                color: ProfileIdentityHeader.ink(context),
+                                fontFamily: 'Gilroy',
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
+              PositionedDirectional(
+                start: 8,
+                top: MediaQuery.paddingOf(context).top + 2,
+                child: IconButton(
+                  tooltip: 'Back',
+                  onPressed: _handleBack,
+                  style: IconButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: const Color(0x780F0A0D),
+                  ),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

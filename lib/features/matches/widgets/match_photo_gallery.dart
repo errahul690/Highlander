@@ -6,6 +6,17 @@ class MatchPhotoGallery extends StatefulWidget {
   const MatchPhotoGallery({super.key, required this.images});
   final List<String> images;
 
+  static List<String> displayImages(Iterable<String> images) => images
+      .toSet()
+      .where((image) {
+        final uri = Uri.tryParse(image);
+        return uri != null &&
+            ['http', 'https'].contains(uri.scheme) &&
+            uri.host.isNotEmpty;
+      })
+      .take(6)
+      .toList();
+
   @override
   State<MatchPhotoGallery> createState() => _MatchPhotoGalleryState();
 }
@@ -59,34 +70,24 @@ class _MatchPhotoGalleryState extends State<MatchPhotoGallery> {
 
   @override
   Widget build(BuildContext context) {
-    final images = widget.images
-        .toSet()
-        .where((image) {
-          final uri = Uri.tryParse(image);
-          return uri != null &&
-              ['http', 'https'].contains(uri.scheme) &&
-              uri.host.isNotEmpty;
-        })
-        .take(6)
-        .toList();
+    final images = MatchPhotoGallery.displayImages(widget.images);
     if (images.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'FROM THE MATCH',
+          'Match photos',
           style: TextStyle(
-            fontSize: 10,
-            letterSpacing: 1.2,
-            fontWeight: FontWeight.w800,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
             color: Color(0xFF172433),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: AspectRatio(
-            aspectRatio: 16 / 10,
+            aspectRatio: 2,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -94,9 +95,13 @@ class _MatchPhotoGalleryState extends State<MatchPhotoGallery> {
                   key: ValueKey(images.join('|')),
                   itemCount: images.length,
                   onPageChanged: (index) => setState(() => _index = index),
-                  itemBuilder: (context, index) => GestureDetector(
-                    onTap: () => _open(images, index),
-                    child: _MatchPhoto(url: images[index], fit: BoxFit.cover),
+                  itemBuilder: (context, index) => Semantics(
+                    label: 'Open match photo ${index + 1} of ${images.length}',
+                    button: true,
+                    child: GestureDetector(
+                      onTap: () => _open(images, index),
+                      child: _MatchPhoto(url: images[index], fit: BoxFit.cover),
+                    ),
                   ),
                 ),
                 Positioned(

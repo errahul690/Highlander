@@ -84,7 +84,7 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 25, 24, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -109,9 +109,9 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                             'FROM THE HIGHLANDERS',
                             style: TextStyle(
                               color: Color(0xFF8B2D50),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.8,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
                             ),
                           ),
                           const SizedBox(width: 9),
@@ -130,7 +130,7 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -163,9 +163,9 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                                         ],
                                       ),
                                       style: const TextStyle(
-                                        fontSize: 30,
-                                        height: 1.04,
-                                        letterSpacing: -1.7,
+                                        fontSize: 26,
+                                        height: 1.1,
+                                        letterSpacing: -.8,
                                         color: Color(0xFF211C24),
                                       ),
                                     )
@@ -173,9 +173,9 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                                       widget.title,
                                       maxLines: 1,
                                       style: const TextStyle(
-                                        fontSize: 30,
-                                        height: 1.04,
-                                        letterSpacing: -1.7,
+                                        fontSize: 26,
+                                        height: 1.1,
+                                        letterSpacing: -.8,
                                         fontWeight: FontWeight.w800,
                                         color: Color(0xFF211C24),
                                       ),
@@ -227,7 +227,7 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                         ],
                       ),
                       if (widget.subtitle.trim().isNotEmpty) ...[
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 4),
                         Text.rich(
                           TextSpan(
                             children:
@@ -251,16 +251,16 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
                                 : [TextSpan(text: widget.subtitle)],
                           ),
                           style: const TextStyle(
-                            color: Color(0xFF847984),
-                            fontSize: 12.5,
-                            height: 1.25,
+                            color: Color(0xFF726874),
+                            fontSize: 13,
+                            height: 1.3,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Stack(
                   children: [
                     Positioned(

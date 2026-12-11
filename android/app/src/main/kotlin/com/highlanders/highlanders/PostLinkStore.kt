@@ -40,6 +40,12 @@ class PostLinkStore(context: Context) {
     }
 
     fun initialLink(direct: String?, result: MethodChannel.Result) {
+        val uri = direct?.let(Uri::parse)
+        if (uri?.scheme == "highlanders" && uri.host == "profile" &&
+            uri.pathSegments.singleOrNull()?.matches(Regex("[a-fA-F0-9]{24}")) == true) {
+            result.success(direct)
+            return
+        }
         if (postId(direct) != null) {
             capture(direct)
             result.success(direct)

@@ -10,12 +10,14 @@ class PostPhotoCarousel extends StatefulWidget {
     required this.imageBuilder,
     this.isDark = false,
     this.onPhotoTap,
+    this.borderRadius = 18,
   });
 
   final List<String> images;
   final Widget Function(String source) imageBuilder;
   final bool isDark;
   final void Function(int index)? onPhotoTap;
+  final double borderRadius;
 
   @override
   State<PostPhotoCarousel> createState() => _PostPhotoCarouselState();
@@ -72,7 +74,7 @@ class _PostPhotoCarouselState extends State<PostPhotoCarousel> {
           child: AspectRatio(
             aspectRatio: 1.3,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(widget.borderRadius),
               child: ColoredBox(
                 color: widget.isDark
                     ? const Color(0xFF191B20)

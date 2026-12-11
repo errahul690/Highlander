@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
@@ -60,6 +61,19 @@ class MediaCache {
     if (cached != null) return Future.value(cached);
     final resolved = ClubRepository.mediaUrl(url);
     if (resolved.isEmpty) return Future.value(null);
+    if (resolved.startsWith('data:image/')) {
+      try {
+        final comma = resolved.indexOf(',');
+        if (comma < 0 || !resolved.substring(0, comma).endsWith(';base64')) {
+          return Future.value(null);
+        }
+        final bytes = base64Decode(resolved.substring(comma + 1));
+        _remember(resolved, bytes);
+        return Future.value(bytes);
+      } catch (_) {
+        return Future.value(null);
+      }
+    }
     final pending = _requests[resolved];
     if (pending != null) return pending;
     final request = _download(resolved, generation.value);

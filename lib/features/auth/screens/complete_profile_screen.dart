@@ -12,6 +12,7 @@ import 'package:Highlanders/core/session/session.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 import 'package:Highlanders/shared/widgets/city_field.dart';
 import 'package:Highlanders/shared/widgets/profile_form_header.dart';
+import 'package:Highlanders/shared/widgets/user_avatar.dart';
 import 'package:Highlanders/app/shell.dart';
 
 class _Dial {
@@ -342,10 +343,10 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                   photoLabel: _photo == null ? 'Add photo' : 'Change photo',
                   onPhotoTap: _saving ? null : _showPhotoOptions,
                   photo: _photo == null
-                      ? const Icon(
-                          Icons.person_rounded,
-                          size: 72,
-                          color: Color(0xFFF39DA6),
+                      ? ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _name,
+                          builder: (_, value, _) =>
+                              JerseyAvatarFallback(name: value.text),
                         )
                       : Image.file(File(_photo!.path), fit: BoxFit.cover),
                 ),

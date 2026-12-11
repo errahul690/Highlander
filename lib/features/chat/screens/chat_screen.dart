@@ -1,6 +1,7 @@
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:Highlanders/shared/widgets/club_header.dart';
 
@@ -37,6 +38,18 @@ import 'package:Highlanders/features/posts/widgets/post_share_sheet.dart';
 part 'chat_screen_actions.dart';
 part 'chat_inline_edit.dart';
 part 'chat_in_place_search.dart';
+
+enum _AttachmentChoice {
+  gallery('Gallery', Icons.photo_library_outlined, Color(0xFF287BC1)),
+  document('Document', Icons.description_outlined, Color(0xFF8152B2)),
+  audio('Audio', Icons.headphones_outlined, Color(0xFFF06A3D)),
+  camera('Camera', Icons.photo_camera_outlined, Color(0xFF19806D));
+
+  const _AttachmentChoice(this.label, this.icon, this.color);
+  final String label;
+  final IconData icon;
+  final Color color;
+}
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -96,6 +109,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _replySupportConfirmed = false;
   List<Map<String, dynamic>> _messages = [];
   Map<String, dynamic>? _attachmentDraft;
+  Future<List<Map<String, dynamic>>>? _recentAttachmentImages;
   bool _loading = true, _sending = false, _uploadingAttachment = false;
   String? _loadError;
   late String _permission;
@@ -720,7 +734,155 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _pickAttachment() async {
     if (_editingMessage != null) return;
     if (_uploadingAttachment || _sending) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _recentAttachmentImages =
+        _appLinks.invokeListMethod<Map>('getRecentChatImages').then(
+          (items) => (items ?? const <Map>[] )
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList(growable: false),
+        ).catchError((_) => const <Map<String, dynamic>>[]);
+    await _recentAttachmentImages;
+    if (!mounted) return;
+    final choice = await showModalBottomSheet<_AttachmentChoice>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      useSafeArea: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _AttachmentChoice.values.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 0.82,
+                ),
+                itemBuilder: (gridContext, index) {
+                  final item = _AttachmentChoice.values[index];
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => Navigator.pop(sheetContext, item),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 62,
+                          height: 62,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.color.withValues(alpha: 0.08),
+                            border: Border.all(
+                              color: Theme.of(sheetContext).dividerColor,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(item.icon, color: item.color, size: 30),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF5F5A64),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _recentAttachmentImages,
+                builder: (previewContext, snapshot) {
+                  final images = snapshot.data ?? const [];
+                  if (images.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SizedBox(
+                      height: 108,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: images.length,
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(width: 8),
+                        itemBuilder: (_, index) {
+                          final image = images[index];
+                          final path = '${image['path'] ?? ''}';
+                          if (path.isEmpty) return const SizedBox.shrink();
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              unawaited(_uploadPicked({
+                                'path': path,
+                                'name': '${image['name'] ?? 'image'}',
+                                'type': '${image['type'] ?? 'image/jpeg'}',
+                              }));
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                File(path),
+                                width: 108,
+                                height: 98,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null || _editingMessage != null ||
+        _sending || _uploadingAttachment) return;
+    if (choice == _AttachmentChoice.camera) return _pickCamera();
     try {
+      if (choice == _AttachmentChoice.gallery) {
+        final file = await ImagePicker().pickMedia();
+        if (file == null || !mounted) return;
+        const mediaTypes = {
+          'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+          'webp': 'image/webp', 'gif': 'image/gif', 'heic': 'image/heic',
+          'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
+        };
+        await _uploadPicked({
+          'path': file.path,
+          'name': file.name,
+          'type': file.mimeType ?? mediaTypes[file.name.split('.').last.toLowerCase()]
+              ?? 'application/octet-stream',
+        });
+        return;
+      }
+      if (choice == _AttachmentChoice.audio) {
+        final picked = await _appLinks.invokeMapMethod<String, dynamic>(
+          'pickChatAudio',
+        );
+        if (picked == null || !mounted) return;
+        await _uploadPicked(picked);
+        return;
+      }
       final picked = await _appLinks.invokeMapMethod<String, dynamic>(
         'pickChatAttachment',
       );
@@ -1222,6 +1384,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ChatMessageBubble(
         key: ValueKey('chat-message-${message['_id'] ?? message['id']}'),
         own: own,
+        deleted: message['deletedAt'] != null,
         starred: message['starred'] == true && message['deletedAt'] == null,
         edited: message['editedAt'] != null && message['deletedAt'] == null,
         searchQuery: _searching ? _searchText.text.trim() : '',

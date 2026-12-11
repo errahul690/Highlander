@@ -275,8 +275,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           child: Image.network(
                             preset,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                const Icon(Icons.person),
+                            errorBuilder: (_, _, _) => JerseyAvatarFallback(
+                              name: _nameController.text,
+                            ),
                           ),
                         ),
                       ),
@@ -544,10 +545,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           ),
                         )
                       : _profilePhoto.trim().isEmpty
-                      ? const Icon(
-                          Icons.person_rounded,
-                          size: 72,
-                          color: Color(0xFFF39DA6),
+                      ? ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _nameController,
+                          builder: (_, value, _) =>
+                              JerseyAvatarFallback(name: value.text),
                         )
                       : UserAvatar(
                           image: _profilePhoto,

@@ -81,9 +81,19 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     _initialPosts = _loadPosts();
     unawaited(_initialPosts);
     _subscription = RealtimeClient.instance.settingsChanges.listen((event) {
+      if (event['resource'] == 'post-visibility') {
+        FeedStartup.discardPosts();
+        unawaited(_pager.refresh(discardCurrent: true));
+        return;
+      }
       // A like already updates the card. Reloading the list only shows the
       // footer spinner.
-      if ((event['resource'] == 'posts' || event['resource'] == 'all') &&
+      if ([
+            'posts',
+            'all',
+            'matches',
+            'knockoutMatches',
+          ].contains(event['resource']) &&
           event['action'] != 'liked') {
         _loadPosts();
       }
@@ -299,6 +309,7 @@ class _FeedHeader extends StatelessWidget implements PreferredSizeWidget {
     title: 'NORTHEAST UNITED',
     showBack: false,
     titleWidget: greetingSlot,
+    trailingPadding: 12,
     uppercaseTitle: true,
     // subtitle: 'FAN COMMUNITY',
     embedded: true,

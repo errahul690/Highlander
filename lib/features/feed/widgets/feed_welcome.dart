@@ -9,10 +9,10 @@ import 'package:Highlanders/core/startup/startup_visibility.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 
 String feedGreeting(DateTime time) => time.hour < 12
-    ? 'Good Morning 🌅'
+    ? 'Good Morning'
     : time.hour < 17
-    ? 'Good Afternoon ☀️'
-    : 'Good Evening 🌙';
+    ? 'Good Afternoon'
+    : 'Good Evening';
 
 /// Keeps one greeting layer attached to the header throughout the welcome flight.
 class FeedWelcome extends StatefulWidget {
@@ -33,6 +33,7 @@ class FeedWelcome extends StatefulWidget {
 
 class _FeedWelcomeState extends State<FeedWelcome>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  static const _headerIdentityHeight = 50.0;
   static const _welcomeBackground = AssetImage(
     'assets/images/welcome-background.jpg',
   );
@@ -228,7 +229,11 @@ class _FeedWelcomeState extends State<FeedWelcome>
     _scheduleStart();
     final slot = CompositedTransformTarget(
       link: _link,
-      child: SizedBox(key: _targetKey, height: 46, width: double.infinity),
+      child: SizedBox(
+        key: _targetKey,
+        height: _headerIdentityHeight,
+        width: double.infinity,
+      ),
     );
     final greeting = feedGreeting(widget.now ?? DateTime.now());
     final name = Session.name.trim().isEmpty
@@ -276,8 +281,7 @@ class _FeedWelcomeState extends State<FeedWelcome>
                     (point - card.center) * scale +
                     Offset(0, entranceOffset);
           final textEnd = Offset(54, -6);
-          // Center the avatar on the same 46px block as greeting + name.
-          final photoEnd = Offset(21, textEnd.dy + 46 / 2);
+          final photoEnd = Offset(21, textEnd.dy + _headerIdentityHeight / 2);
           final photoStart = ready
               ? enter(photo.center) - target.topLeft
               : photoEnd;
@@ -384,7 +388,7 @@ class _FeedWelcomeState extends State<FeedWelcome>
                         alignment: Alignment.topLeft,
                         child: SizedBox(
                           width: target?.width ?? 180,
-                          height: 46,
+                          height: _headerIdentityHeight,
                           child: Stack(
                             clipBehavior: Clip.none,
                             children: [
@@ -420,8 +424,12 @@ class _FeedWelcomeState extends State<FeedWelcome>
                                 top: textPosition.dy,
                                 width: textWidth,
                                 height: ready
-                                    ? lerpDouble(source.height, 46, progress)!
-                                    : 46,
+                                    ? lerpDouble(
+                                        source.height,
+                                        _headerIdentityHeight,
+                                        progress,
+                                      )!
+                                    : _headerIdentityHeight,
                                 child: Transform.scale(
                                   scale: identityScale,
                                   alignment: Alignment.topLeft,
@@ -438,11 +446,6 @@ class _FeedWelcomeState extends State<FeedWelcome>
                                               : greeting,
                                           name: name,
                                           alignmentX: -progress,
-                                          greetingSize: lerpDouble(
-                                            15,
-                                            10,
-                                            progress,
-                                          )!,
                                           nameSize: lerpDouble(
                                             32,
                                             20,
@@ -474,15 +477,23 @@ class _Greeting extends StatelessWidget {
     required this.greeting,
     required this.name,
     this.alignmentX = -1,
-    this.greetingSize = 10,
     this.nameSize = 20,
   });
   final String greeting, name;
   final double alignmentX;
-  final double greetingSize, nameSize;
+  final double nameSize;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment(alignmentX, 0),
+      child: SizedBox(width: constraints.maxWidth, child: _textLines()),
+    ),
+  );
+
+  Widget _textLines() => Column(
+    mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisAlignment: MainAxisAlignment.center,
     children: [
@@ -492,11 +503,11 @@ class _Greeting extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(
             greeting,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFFFFD0DB),
-              fontSize: greetingSize,
-              fontWeight: FontWeight.w700,
-              letterSpacing: .9,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              letterSpacing: .25,
             ),
           ),
         ),
@@ -511,7 +522,7 @@ class _Greeting extends StatelessWidget {
           style: TextStyle(
             color: Colors.white,
             fontSize: nameSize,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
             height: 1.15,
           ),
         ),

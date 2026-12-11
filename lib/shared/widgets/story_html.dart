@@ -14,14 +14,26 @@ class StoryHtml extends StatelessWidget {
     required this.html,
     required this.style,
     this.maxLines,
+    this.omitLeadingHeading,
+    this.paragraphSpacing = 12,
   });
   final String html;
   final TextStyle style;
   final int? maxLines;
+  final String? omitLeadingHeading;
+  final double paragraphSpacing;
 
   @override
   Widget build(BuildContext context) {
-    final blocks = storyBlocks(html, style);
+    final blocks = storyBlocks(html, style, paragraphSpacing: paragraphSpacing);
+    final heading = omitLeadingHeading;
+    if (heading != null && heading.trim().isNotEmpty && blocks.isNotEmpty) {
+      final first = (blocks.first as Padding).child! as Text;
+      final text = first.textSpan?.toPlainText() ?? first.data ?? '';
+      String comparable(String value) =>
+          value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+      if (comparable(text) == comparable(heading)) blocks.removeAt(0);
+    }
     if (maxLines != null) {
       final spans = <InlineSpan>[];
       for (final block in blocks) {
@@ -45,7 +57,11 @@ class StoryHtml extends StatelessWidget {
   }
 }
 
-List<Widget> storyBlocks(String source, TextStyle style) {
+List<Widget> storyBlocks(
+  String source,
+  TextStyle style, {
+  double paragraphSpacing = 12,
+}) {
   final html = source.trim();
   if (!storyHasText(html)) return const [];
   if (!html.contains('<')) {
@@ -53,7 +69,7 @@ List<Widget> storyBlocks(String source, TextStyle style) {
       for (final part in html.split(RegExp(r'\n\s*\n')))
         if (part.trim().isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: EdgeInsets.only(bottom: paragraphSpacing),
             child: Text(part.trim(), style: style),
           ),
     ];
@@ -74,7 +90,7 @@ List<Widget> storyBlocks(String source, TextStyle style) {
     }
     blocks.add(
       Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: EdgeInsets.only(bottom: paragraphSpacing),
         child: Text.rich(TextSpan(children: [...runs]), style: style),
       ),
     );

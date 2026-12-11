@@ -6,7 +6,8 @@ import 'package:Highlanders/shared/data/club_repository.dart';
 import 'package:Highlanders/features/matches/utils/pitch_layout.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 
-export 'package:Highlanders/features/matches/utils/pitch_layout.dart' show lineupRole, parseFormation, layoutRows;
+export 'package:Highlanders/features/matches/utils/pitch_layout.dart'
+    show lineupRole, parseFormation, layoutRows;
 
 Widget _initials(String name, {Color color = clubRed, double size = 42}) {
   final words = name
@@ -842,16 +843,6 @@ class MatchTimeline extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
-        'MATCH MOMENTS',
-        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-      ),
-      const SizedBox(height: 5),
-      const Text(
-        'The story of the game, minute by minute.',
-        style: TextStyle(color: Color(0xFF6B7280), fontSize: 12),
-      ),
-      const SizedBox(height: 18),
       if (fixture.details.events.isEmpty)
         Container(
           padding: const EdgeInsets.all(24),

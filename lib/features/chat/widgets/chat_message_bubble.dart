@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:Highlanders/core/theme/theme.dart';
 
@@ -8,6 +10,7 @@ class ChatMessageBubble extends StatelessWidget {
     super.key,
     required this.own,
     this.text = '',
+    this.deleted = false,
     this.leading,
     this.author,
     this.time = '',
@@ -18,7 +21,7 @@ class ChatMessageBubble extends StatelessWidget {
   });
 
   final bool own;
-  final bool starred, edited;
+  final bool starred, edited, deleted;
   final String text, time;
   final String searchQuery;
   final String? author;
@@ -73,9 +76,15 @@ class ChatMessageBubble extends StatelessWidget {
           maxWidth: MediaQuery.sizeOf(context).width * .8,
         ),
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        padding: deleted
+            ? const EdgeInsets.fromLTRB(10, 7, 10, 5)
+            : const EdgeInsets.fromLTRB(10, 8, 10, 6),
         decoration: BoxDecoration(
-          color: own ? const Color(0xFFF7E8ED) : Colors.white,
+          color: deleted
+              ? const Color(0xFFF1F0F2)
+              : own
+              ? const Color(0xFFF7E8ED)
+              : Colors.white,
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(own ? 14 : 5),
             topRight: Radius.circular(own ? 5 : 14),
@@ -83,8 +92,12 @@ class ChatMessageBubble extends StatelessWidget {
             bottomRight: const Radius.circular(14),
           ),
           border: Border.all(
-            color: own ? const Color(0xFFEEDAE2) : const Color(0xFFECE9E6),
-            width: .6,
+            color: deleted
+                ? const Color(0xFFD4D1D7)
+                : own
+                ? const Color(0xFFEEDAE2)
+                : const Color(0xFFECE9E6),
+            width: deleted ? .8 : .6,
           ),
         ),
         child: DefaultTextStyle(
@@ -123,7 +136,29 @@ class ChatMessageBubble extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 2,
                   children: [
-                    _messageText(),
+                    deleted
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.block_flipped,
+                                size: 16,
+                                color: Color(0xFF8A8790),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                text,
+                                style: const TextStyle(
+                                  fontFamily: clubFontFamily,
+                                  fontSize: 14,
+                                  height: 1.25,
+                                  fontStyle: FontStyle.italic,
+                                  color: Color(0xFF77747C),
+                                ),
+                              ),
+                            ],
+                          )
+                        : _messageText(),
                     if (time.isNotEmpty || status != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 1),
@@ -148,6 +183,40 @@ class ChatMessageBubble extends StatelessWidget {
   }
 
   Widget _messageText() {
+    final linkMatches = RegExp(
+      r'https?://[^\s]+',
+      caseSensitive: false,
+    ).allMatches(text).toList();
+    if (searchQuery.isEmpty && linkMatches.isNotEmpty) {
+      final spans = <TextSpan>[];
+      var end = 0;
+      for (final match in linkMatches) {
+        if (match.start > end) {
+          spans.add(TextSpan(text: text.substring(end, match.start)));
+        }
+        final link = text.substring(match.start, match.end);
+        spans.add(
+          TextSpan(
+            text: link,
+            style: const TextStyle(
+              color: Color(0xFF1976D2),
+              decoration: TextDecoration.underline,
+              fontWeight: FontWeight.w600,
+            ),
+            recognizer: TapGestureRecognizer()
+              ..onTap = () => launchUrl(
+                    Uri.parse(link),
+                    mode: LaunchMode.externalApplication,
+                  ),
+          ),
+        );
+        end = match.end;
+      }
+      if (end < text.length) {
+        spans.add(TextSpan(text: text.substring(end)));
+      }
+      return Text.rich(TextSpan(children: spans));
+    }
     if (searchQuery.isEmpty) return Text(text);
     final matches = RegExp(
       RegExp.escape(searchQuery),

@@ -3,6 +3,7 @@ import 'package:Highlanders/shared/widgets/club_page_body.dart';
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/features/matches/widgets/match_page_cards.dart';
+import 'package:Highlanders/features/matches/utils/match_competition.dart';
 
 import 'package:Highlanders/app/app_navigation.dart';
 import 'package:Highlanders/shared/models/club_content.dart';
@@ -20,10 +21,12 @@ class MatchDetailScreen extends StatefulWidget {
     super.key,
     required this.fixture,
     this.playHighlights = false,
+    this.showReport = false,
   });
 
   final Fixture fixture;
   final bool playHighlights;
+  final bool showReport;
 
   @override
   State<MatchDetailScreen> createState() => _MatchDetailScreenState();
@@ -113,7 +116,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (fixture.played && !_isLive) {
+    if (widget.showReport || (fixture.played && !_isLive)) {
       return MatchReportScreen(
         fixture: fixture,
         lineups: _buildLineUpsTab(),
@@ -129,7 +132,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           children: [
             // Top Hero Match Card (Stadium Atmosphere)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
               child: _buildHeroMatchCard(),
             ),
 
@@ -157,6 +160,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   // Hero Next Match / Match Banner Card
   // ---------------------------------------------------------
   Widget _buildHeroMatchCard() => MatchPageHero(
+    showNavigationAction: false,
     fixture: fixture,
     live: _isLive,
     onWatchLive: _isLive && fixture.liveUrl.trim().isNotEmpty
@@ -181,8 +185,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   // Upcoming match details
   // ---------------------------------------------------------
   Widget _buildOverviewTab() {
-    final competitionName = fixture.heading.isNotEmpty
-        ? fixture.heading
+    final competition = matchCompetition(fixture);
+    final competitionName = competition != 'Competition not available'
+        ? competition
         : (fixture.round.isNotEmpty ? fixture.round : 'Not available');
 
     return Column(
@@ -204,7 +209,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           ]),
         // Section Title: MATCH INFO
         const Text(
-          'MATCH INFO',
+              'MATCH INFO',
           style: TextStyle(
             color: Color(0xFF101014),
             fontSize: 18,
@@ -214,7 +219,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         ),
         const SizedBox(height: 6),
         Container(
-          width: 36,
+          width: 34,
           height: 3,
           decoration: BoxDecoration(
             color: clubRed,

@@ -19,7 +19,11 @@ import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.app.Activity
+import android.Manifest
+import android.os.Build
+import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -33,6 +37,8 @@ import java.io.File
 import java.util.UUID
 import org.json.JSONObject
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.InstallException
+import com.google.android.play.core.install.model.InstallErrorCode
 import com.google.android.play.core.install.model.UpdateAvailability
 
 class MainActivity : FlutterActivity() {
@@ -117,6 +123,8 @@ class MainActivity : FlutterActivity() {
     private var pendingSkip = false
     private var pendingAttachmentResult: MethodChannel.Result? = null
     private val attachmentRequestCode = 9042
+    private var pendingRecentImagesResult: MethodChannel.Result? = null
+    private val recentImagesPermissionRequestCode = 9043
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -336,6 +344,74 @@ class MainActivity : FlutterActivity() {
         "finished" to splashFinished,
     )
 
+    private fun recentChatImages(): List<Map<String, String>> {
+        val images = mutableListOf<Map<String, String>>()
+        val directory = File(cacheDir, "chat_recent_images").apply { mkdirs() }
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.MIME_TYPE
+        )
+        contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            null,
+            null,
+            "${MediaStore.Images.Media.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+            val nameIndex = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+            val typeIndex = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
+            var count = 0
+            while (cursor.moveToNext() && count < 24) {
+                try {
+                    val id = cursor.getLong(idIndex)
+                    val uri = android.content.ContentUris.withAppendedId(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        id
+                    )
+                    val name = if (nameIndex >= 0) cursor.getString(nameIndex)
+                        ?: "image-$id.jpg" else "image-$id.jpg"
+                    val type = if (typeIndex >= 0) cursor.getString(typeIndex)
+                        ?: "image/jpeg" else "image/jpeg"
+                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val target = File(directory, "${UUID.randomUUID()}-$safeName")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (target.isFile && target.length() > 0) {
+                        images.add(mapOf(
+                            "path" to target.absolutePath,
+                            "name" to name,
+                            "type" to type
+                        ))
+                        count++
+                    } else {
+                        target.delete()
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return images
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != recentImagesPermissionRequestCode) return
+        val result = pendingRecentImagesResult
+        pendingRecentImagesResult = null
+        if (result == null) return
+        val granted = grantResults.any {
+            it == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        result.success(if (granted) recentChatImages() else emptyList<Map<String, String>>())
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != attachmentRequestCode) return
@@ -407,8 +483,22 @@ class MainActivity : FlutterActivity() {
                         ))
                     }
                     .addOnFailureListener { error ->
-                        result.error("store_update_failed", error.message, null)
+                        if (error is InstallException &&
+                            error.errorCode == InstallErrorCode.ERROR_APP_NOT_OWNED
+                        ) {
+                            result.success(mapOf("available" to false))
+                        } else {
+                            result.error("store_update_failed", error.message, null)
+                        }
                     }
+            }
+        }
+        // ANDROID_ID survives reinstall, so the admin install count stays unique per device.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "highlanders/install_id").setMethodCallHandler { call, result ->
+            if (call.method == "androidId") {
+                result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))
+            } else {
+                result.notImplemented()
             }
         }
         videoThumbnails = VideoThumbnailChannel(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -499,6 +589,58 @@ class MainActivity : FlutterActivity() {
                         ))
                     }
                     startActivityForResult(picker, attachmentRequestCode)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "pickChatAudio") {
+                    if (pendingAttachmentResult != null) {
+                        result.error("picker_busy", "Audio picker is already open", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingAttachmentResult = result
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "audio/*"
+                        putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf(
+                                "audio/mpeg",
+                                "audio/mp4",
+                                "audio/aac",
+                                "audio/wav",
+                                "audio/x-wav",
+                                "audio/ogg",
+                                "audio/flac",
+                                "audio/webm"
+                            )
+                        )
+                    }
+                    startActivityForResult(picker, attachmentRequestCode)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "getRecentChatImages") {
+                    val permissions = if (Build.VERSION.SDK_INT >= 34) {
+                        arrayOf(
+                            Manifest.permission.READ_MEDIA_IMAGES,
+                            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                        )
+                    } else if (Build.VERSION.SDK_INT >= 33) {
+                        arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                    } else {
+                        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    }
+                    val hasFullOrSelectedAccess = permissions.any { permission ->
+                        checkSelfPermission(permission) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                    }
+                    if (hasFullOrSelectedAccess) {
+                        result.success(recentChatImages())
+                    } else {
+                        pendingRecentImagesResult = result
+                        requestPermissions(
+                            permissions,
+                            recentImagesPermissionRequestCode
+                        )
+                    }
                     return@setMethodCallHandler
                 }
                 if (call.method == "openChatFile") {

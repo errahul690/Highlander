@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:Highlanders/core/device/app_install_id.dart';
 
 class OtpApi {
   OtpApi({http.Client? client}) : _client = client ?? http.Client();
@@ -276,9 +277,11 @@ class OtpApi {
   }
 
   Future<SavedProfile?> findEmailProfile(String email) async {
+    final deviceId = await AppInstallId.get();
     final data = await _post('/api/user/email-session', {
       'email': email,
       'emailVerificationToken': emailVerificationToken,
+      if (deviceId.isNotEmpty) 'deviceId': deviceId,
     });
     if (data['registered'] == false) return null;
     if (data['registered'] != true) {
@@ -324,7 +327,9 @@ class OtpApi {
     String mobile = '',
     String dob = '',
   }) async {
+    final deviceId = await AppInstallId.get();
     final data = await _post('/api/user/complete-profile', {
+      if (deviceId.isNotEmpty) 'deviceId': deviceId,
       'full_name': name,
       'city': city,
       'email': email,

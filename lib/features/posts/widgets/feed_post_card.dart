@@ -22,12 +22,15 @@ import 'package:Highlanders/features/posts/screens/repost_screen.dart';
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/features/posts/screens/reels_screen.dart';
 import 'package:Highlanders/features/gallery/screens/photo_viewer_screen.dart';
+import 'package:Highlanders/features/matches/screens/match_preview_screen.dart';
+import 'package:Highlanders/features/matches/screens/match_report_screen.dart';
 import 'package:Highlanders/features/posts/widgets/post_video.dart';
 import 'package:Highlanders/features/posts/widgets/post_photo_carousel.dart';
 import 'package:Highlanders/features/posts/widgets/post_media_gate.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 
 const _postRed = brandAccent;
+const _postFontFamily = 'SwoofiSans';
 
 class FeedPostCard extends StatefulWidget {
   const FeedPostCard({
@@ -38,9 +41,13 @@ class FeedPostCard extends StatefulWidget {
     this.onChanged,
     this.videoPosts = const [],
     this.embedded = false,
+    this.subtleSurface = false,
+    this.viewedProfileId,
   });
   final Map<String, dynamic> post;
   final bool embedded;
+  final bool subtleSurface;
+  final String? viewedProfileId;
   final bool showActions;
   final bool openComments;
   final VoidCallback? onChanged;
@@ -58,6 +65,26 @@ class _FeedPostCardState extends State<FeedPostCard> {
 
   String get _postId =>
       _post['_id']?.toString() ?? _post['id']?.toString() ?? '';
+
+  Future<void> _openMatchStory(String id, bool preview) async {
+    final club = await ClubRepository.instance.load();
+    if (!mounted) return;
+    final fixtures = club.fixtures.where((fixture) => fixture.id == id);
+    if (fixtures.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Match details unavailable.')),
+      );
+      return;
+    }
+    final fixture = fixtures.first;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => preview
+            ? MatchPreviewScreen(fixture: fixture)
+            : MatchReportScreen(fixture: fixture),
+      ),
+    );
+  }
 
   bool get _isOwnPost {
     if (_post['isOwnPost'] == true) return true;
@@ -620,6 +647,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
       _error('Please log in to like posts.');
       return;
     }
+    if (widget.subtleSurface) await HapticFeedback.selectionClick();
     final wasLiked = _post['liked'] == true;
     final previousReaction = _post['reactionType'];
     final currentLikes = (_post['likes'] as num?)?.toInt() ?? 0;
@@ -741,14 +769,27 @@ class _FeedPostCardState extends State<FeedPostCard> {
         }
       } catch (_) {}
     }
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final cardBg =
-        (widget.embedded ? const Color(0xFFF8EDF1) : null) ??
+        (widget.embedded
+            ? (isDarkTheme ? const Color(0xFF202024) : const Color(0xFFF7F6F5))
+            : null) ??
         customBg ??
-        (official ? const Color(0xFF131313) : Colors.white);
+        (widget.subtleSurface && isDarkTheme
+            ? const Color(0xFF1C1B20)
+            : official
+            ? const Color(0xFF131313)
+            : Colors.white);
     final isDarkBg = cardBg.computeLuminance() < 0.5;
-    final color = isDarkBg ? Colors.white : clubInk;
+    final color = isDarkBg
+        ? Colors.white
+        : widget.subtleSurface
+        ? const Color(0xFF201D22)
+        : clubInk;
     final mutedColor = isDarkBg
         ? const Color(0xFFC9C9C9)
+        : widget.subtleSurface
+        ? const Color(0xFF757078)
         : const Color(0xFF77727D);
     final actionColor = isDarkBg ? Colors.white : const Color(0xFF171717);
     final time = _time();
@@ -759,9 +800,6 @@ class _FeedPostCardState extends State<FeedPostCard> {
       _post['authorImageBackgroundColor'] as String? ?? '',
       fallback: Colors.white,
     );
-    final logoFallbackColor = logoBackground.computeLuminance() < 0.5
-        ? Colors.white
-        : authRed;
     final image = (_post['image'] as String? ?? '').trim();
     final rawImages =
         (_post['images'] as List?)
@@ -774,38 +812,80 @@ class _FeedPostCardState extends State<FeedPostCard> {
         : (image.isNotEmpty ? <String>[image] : <String>[]);
     final maxImageHeight = MediaQuery.sizeOf(context).height * .42;
     final video = _post['video'] as String? ?? '';
+    final hasMatchLink =
+        _post['source'] == 'match' && _post['matchId'] is String;
+    final isTextOnly =
+        images.isEmpty &&
+        video.isEmpty &&
+        !hasMatchLink &&
+        _post['repost'] is! Map &&
+        _post['original_unavailable'] != true;
     final author = _post['authorName'] as String? ?? 'Highlander';
+    final authorId = '${_post['authorId'] ?? ''}';
+    final feedTypography = widget.viewedProfileId == null;
+    final onAuthorTap =
+        official || authorId.isEmpty || authorId == widget.viewedProfileId
+        ? null
+        : () => openUserProfile(context, authorId);
     return Container(
       key: ValueKey('post-card-${_post['_id']}'),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      padding: widget.subtleSurface
+          ? const EdgeInsets.fromLTRB(14, 10, 14, 4)
+          : const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(
+          widget.embedded
+              ? 16
+              : widget.subtleSurface
+              ? 18
+              : 22,
+        ),
         border: Border.fromBorderSide(
           BorderSide(
-            color: isDarkBg ? const Color(0x26FFFFFF) : const Color(0x80F0DCE5),
-            width: .8,
+            color: widget.embedded
+                ? (isDarkBg ? const Color(0x3FFFFFFF) : const Color(0xFFE5E1E2))
+                : isDarkBg
+                ? const Color(0x26FFFFFF)
+                : widget.subtleSurface
+                ? (isDarkTheme
+                      ? const Color(0xFF38343A)
+                      : const Color(0xFFEAE5E7))
+                : const Color(0x80F0DCE5),
+            width: widget.embedded ? 1 : (feedTypography ? .8 : .6),
             strokeAlign: BorderSide.strokeAlignOutside,
           ),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDarkBg ? const Color(0x1AE4003B) : const Color(0x12900F32),
-            blurRadius: 26,
-            spreadRadius: 1,
-            offset: const Offset(0, 3),
-          ),
-          const BoxShadow(
-            color: Color(0x120F172A),
-            blurRadius: 16,
-            offset: Offset(0, 8),
-          ),
-          const BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 3,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: widget.subtleSurface || widget.embedded
+            ? [
+                BoxShadow(
+                  color: feedTypography
+                      ? const Color(0x0C24131E)
+                      : const Color(0x0824131E),
+                  blurRadius: feedTypography ? 11 : 8,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: isDarkBg
+                      ? const Color(0x1AE4003B)
+                      : const Color(0x12900F32),
+                  blurRadius: 26,
+                  spreadRadius: 1,
+                  offset: const Offset(0, 3),
+                ),
+                const BoxShadow(
+                  color: Color(0x120F172A),
+                  blurRadius: 16,
+                  offset: Offset(0, 8),
+                ),
+                const BoxShadow(
+                  color: Color(0x080F172A),
+                  blurRadius: 3,
+                  offset: Offset(0, 2),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -814,16 +894,10 @@ class _FeedPostCardState extends State<FeedPostCard> {
             children: [
               official
                   ? CircleAvatar(
-                      radius: 19.5,
+                      radius: 20,
                       backgroundColor: logoBackground,
                       child: avatar.isEmpty
-                          ? Icon(
-                              official
-                                  ? Icons.shield_outlined
-                                  : Icons.person_outline,
-                              color: logoFallbackColor,
-                              size: 24,
-                            )
+                          ? JerseyAvatarFallback(name: author)
                           : ClipOval(
                               child: Image(
                                 image: savedAvatar == null
@@ -832,21 +906,18 @@ class _FeedPostCardState extends State<FeedPostCard> {
                                 key: ValueKey(
                                   'post-avatar-$avatar-${MediaCache.instance.generation.value}',
                                 ),
-                                width: 39,
-                                height: 39,
+                                width: 40,
+                                height: 40,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, error, stack) => Icon(
-                                  official
-                                      ? Icons.shield_outlined
-                                      : Icons.person_outline,
-                                  color: logoFallbackColor,
-                                  size: 24,
-                                ),
+                                errorBuilder: (_, error, stack) =>
+                                    JerseyAvatarFallback(name: author),
                               ),
                             ),
                     )
                   : Container(
-                      padding: const EdgeInsets.all(2),
+                      padding: EdgeInsets.all(
+                        feedTypography ? 1 : (widget.subtleSurface ? 1.5 : 2),
+                      ),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: _postRed, width: 1.5),
@@ -857,10 +928,10 @@ class _FeedPostCardState extends State<FeedPostCard> {
                         currentUser: _isOwnPost,
                         name: author,
                         image: avatar,
-                        radius: 17.5,
+                        radius: feedTypography ? 17.5 : 21,
                       ),
                     ),
-              const SizedBox(width: 10),
+              SizedBox(width: feedTypography ? 8 : 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -869,22 +940,20 @@ class _FeedPostCardState extends State<FeedPostCard> {
                       children: [
                         Flexible(
                           child: GestureDetector(
-                            onTap:
-                                official || '${_post['authorId'] ?? ''}'.isEmpty
-                                ? null
-                                : () => openUserProfile(
-                                    context,
-                                    '${_post['authorId']}',
-                                  ),
+                            onTap: onAuthorTap,
                             child: Text(
                               author,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: color,
-                                fontFamily: clubFontFamily,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
+                                fontFamily: _postFontFamily,
+                                fontSize: 16,
+                                height: 1.1875,
+                                fontWeight:
+                                    !feedTypography && widget.subtleSurface
+                                    ? FontWeight.w600
+                                    : FontWeight.w700,
                                 letterSpacing: 0,
                               ),
                             ),
@@ -907,10 +976,10 @@ class _FeedPostCardState extends State<FeedPostCard> {
                         time,
                         style: TextStyle(
                           color: mutedColor,
-                          fontFamily: clubFontFamily,
-                          fontSize: 11,
+                          fontFamily: _postFontFamily,
+                          fontSize: feedTypography ? 13 : 12,
                           fontWeight: FontWeight.w400,
-                          height: 1.3,
+                          height: 1.23,
                         ),
                       ),
                     ],
@@ -940,8 +1009,14 @@ class _FeedPostCardState extends State<FeedPostCard> {
               ),
               if (!official)
                 AppPopupMenu<String>(
-                  buttonSize: 32,
-                  icon: Icon(Icons.more_horiz, color: actionColor, size: 22),
+                  buttonSize: widget.subtleSurface ? 40 : 32,
+                  icon: Icon(
+                    Icons.more_horiz_rounded,
+                    color: actionColor,
+                    size: widget.viewedProfileId == null
+                        ? (widget.subtleSurface ? 20 : 22)
+                        : 24,
+                  ),
                   onSelected: (value) async {
                     if (value == 'copy') {
                       final messenger = ScaffoldMessenger.of(context);
@@ -1024,15 +1099,29 @@ class _FeedPostCardState extends State<FeedPostCard> {
             ],
           ),
           if ((_post['content'] as String? ?? '').isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: EdgeInsets.zero,
-              child: _PostText(
-                text: _post['content'] as String,
-                color: isDarkBg ? Colors.white : const Color(0xFF171717),
-              ),
+            SizedBox(height: feedTypography ? 8 : 6),
+            _PostText(
+              text: _post['content'] as String,
+              color: isDarkBg ? Colors.white : const Color(0xFF171717),
+              collapsedLines: isTextOnly ? 4 : (widget.subtleSurface ? 3 : 2),
+              fontSize: feedTypography ? 16 : 14,
             ),
           ],
+          if (hasMatchLink)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _openMatchStory(
+                  _post['matchId'] as String,
+                  _post['matchStoryType'] == 'preview',
+                ),
+                child: Text(
+                  _post['matchStoryType'] == 'preview'
+                      ? 'Read Match Preview'
+                      : 'Read Match Report',
+                ),
+              ),
+            ),
           if (images.isNotEmpty) ...[
             const SizedBox(height: 12),
             ConstrainedBox(
@@ -1043,7 +1132,9 @@ class _FeedPostCardState extends State<FeedPostCard> {
               ),
               child: images.length == 1
                   ? ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(
+                        widget.subtleSurface ? 15 : 18,
+                      ),
                       child: GestureDetector(
                         onTap: () {
                           Navigator.of(context).push(
@@ -1057,15 +1148,33 @@ class _FeedPostCardState extends State<FeedPostCard> {
                             ),
                           );
                         },
-                        child: AspectRatio(
-                          aspectRatio: 1.3,
-                          child: _postImage(images.first, fit: BoxFit.cover),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: maxImageHeight,
+                          ),
+                          child: ColoredBox(
+                            color: isDarkBg
+                                ? const Color(0xFF29292E)
+                                : const Color(0xFFF5F4F3),
+                            child: _postImage(
+                              images.first,
+                              fit: widget.subtleSurface
+                                  ? BoxFit.contain
+                                  : BoxFit.cover,
+                            ),
+                          ),
                         ),
                       ),
                     )
                   : PostPhotoCarousel(
                       images: images,
-                      imageBuilder: (src) => _postImage(src, fit: BoxFit.cover),
+                      borderRadius: widget.subtleSurface ? 15 : 18,
+                      imageBuilder: (src) => _postImage(
+                        src,
+                        fit: widget.subtleSurface
+                            ? BoxFit.contain
+                            : BoxFit.cover,
+                      ),
                       isDark: isDarkBg,
                       onPhotoTap: (index) {
                         Navigator.of(context).push(
@@ -1109,6 +1218,8 @@ class _FeedPostCardState extends State<FeedPostCard> {
               post: Map<String, dynamic>.from(_post['repost'] as Map),
               showActions: false,
               embedded: true,
+              subtleSurface: true,
+              viewedProfileId: widget.viewedProfileId,
             ),
           ],
           if (_post['original_unavailable'] == true)
@@ -1121,73 +1232,88 @@ class _FeedPostCardState extends State<FeedPostCard> {
             ),
           if (widget.showActions) ...[
             const SizedBox(height: 8),
-            Row(
-              children: [
-                SizedBox(
-                  key: _likeButtonKey,
-                  width: 40,
-                  child: PostLikeBurst(
-                    trigger: _likeAnimation,
-                    reaction:
-                        PostReaction.fromValue(_post['reactionType']) ??
-                        PostReaction.like,
-                    child: _PostAction(
-                      tooltip: 'Like post',
-                      onPressed: _busy ? null : _like,
-                      onLongPress: _busy ? null : _pickReaction,
-                      asset: 'unlike-ic.png',
-                      reaction: _post['liked'] == true
-                          ? PostReaction.fromValue(_post['reactionType']) ??
-                                PostReaction.like
-                          : null,
-                      color: actionColor,
-                      selected: _post['liked'] == true,
-                    ),
-                  ),
-                ),
-                _PostAction(
-                  tooltip: 'Comment on post',
-                  onPressed: widget.openComments ? _comments : null,
-                  asset: 'comment-ic.png',
-                  color: actionColor,
-                  label: (_post['comments'] ?? 0).toString(),
-                ),
-                if (!official)
-                  _PostAction(
-                    tooltip: 'Repost',
-                    onPressed: _repost,
-                    asset: 'repost.png',
-                    color: actionColor,
-                  ),
-                _PostAction(
-                  tooltip: 'Share post',
-                  onPressed: _share,
-                  asset: 'share-ic.png',
-                  color: actionColor,
-                ),
-                const Spacer(),
-                if (((_post['likes'] as num?) ?? 0) > 0)
-                  _PostAction(
-                    tooltip: 'View reactions',
-                    iconSize: 18,
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => PostActivityScreen(post: _post),
-                      ),
-                    ),
-                    asset: 'unlike-ic.png',
-                    reaction:
-                        PostReaction.fromValue(_post['reactionType']) ??
-                        PostReaction.like,
-                    color: actionColor,
-                    label: (_post['likes'] ?? 0).toString(),
-                  ),
-              ],
-            ),
+            _postActionBar(context, official: official, color: actionColor),
           ],
         ],
       ),
     );
+  }
+
+  Widget _postActionBar(
+    BuildContext context, {
+    required bool official,
+    required Color color,
+  }) {
+    const iconSize = 23.0;
+    final likes = (_post['likes'] as num?)?.toInt() ?? 0;
+    void viewReactions() => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => PostActivityScreen(post: _post)),
+    );
+
+    final likeAction = SizedBox(
+      key: _likeButtonKey,
+      width: 40,
+      child: PostLikeBurst(
+        trigger: _likeAnimation,
+        reaction:
+            PostReaction.fromValue(_post['reactionType']) ?? PostReaction.like,
+        child: _PostAction(
+          tooltip: 'Like post',
+          onPressed: _busy ? null : _like,
+          onLongPress: _busy ? null : _pickReaction,
+          asset: 'unlike-ic.png',
+          reaction: _post['liked'] == true
+              ? PostReaction.fromValue(_post['reactionType']) ??
+                    PostReaction.like
+              : null,
+          color: color,
+          selected: _post['liked'] == true,
+          iconSize: iconSize,
+        ),
+      ),
+    );
+    final actions = <Widget>[
+      likeAction,
+      _PostAction(
+        tooltip: 'Comment on post',
+        onPressed: widget.openComments ? _comments : null,
+        asset: 'comment-ic.png',
+        color: color,
+        label: (_post['comments'] ?? 0).toString(),
+        iconSize: iconSize,
+      ),
+      if (!official)
+        _PostAction(
+          tooltip: 'Repost',
+          onPressed: _repost,
+          asset: 'repost.png',
+          color: color,
+          iconSize: iconSize,
+        ),
+      _PostAction(
+        tooltip: 'Share post',
+        onPressed: _share,
+        asset: 'share-ic.png',
+        color: color,
+        iconSize: iconSize,
+      ),
+    ];
+    final reactions = <Widget>[
+      if (likes > 0)
+        _PostAction(
+          tooltip: 'View reactions',
+          iconSize: 20,
+          onPressed: viewReactions,
+          asset: 'unlike-ic.png',
+          reaction:
+              PostReaction.fromValue(_post['reactionType']) ??
+              PostReaction.like,
+          color: color,
+          label: likes.toString(),
+        ),
+    ];
+
+    return Row(children: [...actions, const Spacer(), ...reactions]);
   }
 }
 
@@ -1293,26 +1419,32 @@ class _CachedPostImageState extends State<_CachedPostImage> {
 }
 
 class _PostText extends StatefulWidget {
-  const _PostText({required this.text, required this.color});
+  const _PostText({
+    required this.text,
+    required this.color,
+    required this.fontSize,
+    required this.collapsedLines,
+  });
 
   final String text;
   final Color color;
+  final double fontSize;
+  final int collapsedLines;
 
   @override
   State<_PostText> createState() => _PostTextState();
 }
 
 class _PostTextState extends State<_PostText> {
-  static const _collapsedLines = 2;
   static final _hashtag = RegExp(r'(?<![\w])#[\w]+', unicode: true);
   bool _expanded = false;
 
   TextStyle get _style => TextStyle(
-    fontFamily: clubFontFamily,
+    fontFamily: _postFontFamily,
     color: widget.color,
-    fontSize: 16,
+    fontSize: widget.fontSize,
     fontWeight: FontWeight.w400,
-    height: 1.4,
+    height: 1.3125,
     letterSpacing: 0,
   );
 
@@ -1341,7 +1473,7 @@ class _PostTextState extends State<_PostText> {
     if (!maxWidth.isFinite) return false;
     final painter = TextPainter(
       text: _spanFor(widget.text),
-      maxLines: _collapsedLines,
+      maxLines: widget.collapsedLines,
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),
@@ -1357,21 +1489,29 @@ class _PostTextState extends State<_PostText> {
     button: true,
     child: InkWell(
       key: ValueKey(expanded ? 'post-show-less' : 'post-show-more'),
+      borderRadius: BorderRadius.circular(8),
       onTap: _toggle,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            expanded ? 'Show less' : 'Show more',
-            style: _style.copyWith(color: _postRed),
-          ),
-          const SizedBox(width: 6),
-          Icon(
-            expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-            color: _postRed,
-            size: 22,
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              expanded ? 'Show less' : 'Show more',
+              style: _style.copyWith(
+                color: _postRed,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 3),
+            Icon(
+              expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+              color: _postRed,
+              size: 18,
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -1393,12 +1533,15 @@ class _PostTextState extends State<_PostText> {
         final labelPainter = TextPainter(
           text: TextSpan(
             text: expanded ? 'Show less' : 'Show more',
-            style: _style,
+            style: _style.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
           ),
           textDirection: Directionality.of(context),
           textScaler: scaler,
         )..layout();
-        final toggleSize = Size(labelPainter.width + 28, labelPainter.height);
+        final toggleSize = Size(
+          labelPainter.width + 27,
+          labelPainter.height + 4,
+        );
         labelPainter.dispose();
         final toggle = WidgetSpan(
           alignment: PlaceholderAlignment.middle,
@@ -1406,7 +1549,7 @@ class _PostTextState extends State<_PostText> {
         );
         var visibleText = widget.text;
         if (!expanded) {
-          // Reserve the inline control while finding the two-line cutoff.
+          // Reserve space for the inline control when finding the cutoff.
           // Characters keeps emoji and joined Unicode characters intact.
           final characters = widget.text.characters.toList();
           var low = 0;
@@ -1422,7 +1565,7 @@ class _PostTextState extends State<_PostText> {
                     ),
                     textDirection: Directionality.of(context),
                     textScaler: scaler,
-                    maxLines: _collapsedLines,
+                    maxLines: widget.collapsedLines,
                   )
                   ..setPlaceholderDimensions([
                     PlaceholderDimensions(
@@ -1483,7 +1626,8 @@ class _PostAction extends StatelessWidget {
         onPressed: onPressed,
         onLongPress: onLongPress,
         style: TextButton.styleFrom(
-          foregroundColor: color,
+          foregroundColor: selected ? _postRed : color,
+          alignment: Alignment.center,
           minimumSize: const Size(40, 44),
           padding: const EdgeInsets.symmetric(horizontal: 6),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1500,16 +1644,18 @@ class _PostAction extends StatelessWidget {
                 width: iconSize,
                 height: iconSize,
                 fit: BoxFit.contain,
-                color: color,
+                color: selected ? _postRed : color,
                 excludeFromSemantics: true,
               ),
             if (label != null) ...[
               const SizedBox(width: 5),
               Text(
                 label!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w400,
+                  height: 1.1,
+                  color: selected ? _postRed : color,
                 ),
               ),
             ],

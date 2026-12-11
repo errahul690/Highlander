@@ -24,6 +24,7 @@ class RealtimeClient with WidgetsBindingObserver {
     _feedRefreshWork.clear();
     return work.isEmpty ? Future<void>.value() : Future.wait(work);
   }
+
   io.Socket? _publicSocket;
 
   void connectPublic() {
@@ -58,6 +59,7 @@ class RealtimeClient with WidgetsBindingObserver {
           'poll',
           'poll-background',
           'posts',
+          'post-visibility',
           'explore',
           'header_icons',
           'chat-background',

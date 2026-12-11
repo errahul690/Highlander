@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:Highlanders/core/platform/app_orientation.dart';
+import 'package:Highlanders/core/device/app_install_id.dart';
 
 import 'package:Highlanders/features/auth/data/otp_api.dart';
 import 'package:Highlanders/core/notifications/push_alerts.dart';
@@ -22,7 +23,6 @@ import 'package:Highlanders/features/posts/services/post_link_router.dart';
 
 import 'package:Highlanders/features/splash/screens/splash_screen.dart';
 import 'package:Highlanders/features/grounds/data/grounds_repository.dart';
-import 'package:Highlanders/shared/data/header_icons_repository.dart';
 import 'package:Highlanders/features/chat/data/chat_background_repository.dart';
 import 'package:Highlanders/features/explore/data/explore_repository.dart';
 import 'package:Highlanders/features/swoofi/screens/swoofi_screen.dart';
@@ -83,6 +83,7 @@ Future<void> _captureInitialLink() async {
 
 Future<void> _bootstrapApp() async {
   await OtpApi.loadEnvironment();
+  unawaited(AppInstallId.register());
   await AppSettingsRepository.instance.restore();
   await Session.restore();
   unawaited(
@@ -109,11 +110,8 @@ Future<void> _warmApp() async {
         })
         .catchError((Object _) {}),
   );
-  await HeaderIconsRepository.instance.restore();
-  HeaderIconsRepository.instance.start();
   ChatBackgroundRepository.instance.start();
   unawaited(ChatBackgroundRepository.instance.load());
-  final headerIconsReady = HeaderIconsRepository.instance.refresh(force: true);
   RealtimeClient.instance.connectPublic();
   await MatchCardCache.instance.restore();
   await ExploreRepository.instance.restore();
@@ -124,7 +122,6 @@ Future<void> _warmApp() async {
   unawaited(
     Future.wait<void>([
       sessionReady,
-      headerIconsReady.timeout(const Duration(seconds: 3), onTimeout: () {}),
       clubReady.timeout(const Duration(seconds: 4), onTimeout: () {}),
     ]).then<void>((_) {}).catchError((Object _) {}),
   );

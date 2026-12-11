@@ -42,9 +42,16 @@ class FeedFocusRepository extends ChangeNotifier {
         );
       }
       if (nextSubtitle is String) {
-        subtitle = nextSubtitle == 'From our latest videos'
+        final text = nextSubtitle.trim();
+        final hasLegacySuffix = RegExp(
+          r'^from our latest videos\s+1\.?$',
+          caseSensitive: false,
+        ).hasMatch(text);
+        subtitle = hasLegacySuffix
+            ? 'From our latest videos.'
+            : text == 'From our latest videos'
             ? 'The latest moments, on & off the pitch.'
-            : nextSubtitle;
+            : text;
       }
       recentAfterPosts = _count(
         data['recent_results_after_posts'],

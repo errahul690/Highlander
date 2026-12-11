@@ -52,7 +52,8 @@ final class HighlandersPlatformBridge: NSObject, UIDocumentPickerDelegate, UIDoc
   }
 
   func receive(_ url: URL) {
-    guard url.scheme?.lowercased() == "highlanders", url.host == "post" else { return }
+    guard url.scheme?.lowercased() == "highlanders",
+          url.host == "post" || url.host == "profile" else { return }
     if linksReady {
       links.invokeMethod("incomingLink", arguments: url.absoluteString)
     } else {

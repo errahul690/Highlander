@@ -47,24 +47,23 @@ class _CustomerSupportButtonState extends State<CustomerSupportButton> {
       );
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(error))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => HeaderActionVisibility(
-    kind: 'admin_chat',
-    child: IconButton(
+  Widget build(BuildContext context) {
+    const actionWidth = 30.0;
+    return IconButton(
       key: const ValueKey('header-customer-support'),
       tooltip: SupportHubRepository.instance.name,
-      constraints: const BoxConstraints.tightFor(width: 32, height: 40),
+      constraints: BoxConstraints.tightFor(width: actionWidth, height: 40),
       style: IconButton.styleFrom(
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const Size(32, 40),
+        minimumSize: Size(actionWidth, 40),
         padding: EdgeInsets.zero,
       ),
       padding: EdgeInsets.zero,
@@ -77,11 +76,7 @@ class _CustomerSupportButtonState extends State<CustomerSupportButton> {
                 color: Colors.white,
               ),
             )
-          : const HeaderActionIcon(
-              kind: 'admin_chat',
-              fallback: Icons.headset_mic_outlined,
-              size: 22,
-            ),
-    ),
-  );
+          : const ClubHeaderIcon(icon: Icons.support_agent_rounded),
+    );
+  }
 }

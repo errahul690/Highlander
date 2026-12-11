@@ -130,20 +130,8 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
                 ),
                 child: Row(
                   children: [
-                    _destination(
-                      context,
-                      0,
-                      'Friends',
-                      Icons.people_outline,
-                      image: const AssetImage('assets/icons/nav-friends.png'),
-                    ),
-                    _destination(
-                      context,
-                      1,
-                      'Huddles',
-                      Icons.groups_outlined,
-                      image: const AssetImage('assets/icons/nav-circles.png'),
-                    ),
+                    _destination(context, 0, 'Friends', _NavArtwork.friends),
+                    _destination(context, 1, 'Huddles', _NavArtwork.huddles),
                     Expanded(
                       child: Semantics(
                         button: true,
@@ -182,10 +170,12 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    const Icon(
-                                      Icons.article_outlined,
-                                      color: Colors.white,
-                                      size: 26,
+                                    const CustomPaint(
+                                      size: Size.square(26),
+                                      painter: _DestinationArtwork(
+                                        _NavArtwork.feed,
+                                        Colors.white,
+                                      ),
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
@@ -208,14 +198,8 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
                         ),
                       ),
                     ),
-                    _destination(context, 3, 'Explore', Icons.explore_outlined),
-                    _destination(
-                      context,
-                      4,
-                      'Profile',
-                      Icons.person_outline,
-                      image: const AssetImage('assets/icons/nav-profile.png'),
-                    ),
+                    _destination(context, 3, 'Explore', _NavArtwork.explore),
+                    _destination(context, 4, 'Profile', _NavArtwork.profile),
                   ],
                 ),
               ),
@@ -259,106 +243,161 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
     BuildContext context,
     int index,
     String label,
-    IconData icon, {
-    ImageProvider? image,
-  }) => Expanded(
-    child: Semantics(
-      button: true,
-      selected: selectedIndex == index,
-      child: GestureDetector(
-        key: ValueKey(
-          index == 1 ? 'nav-huddles' : 'nav-${label.toLowerCase()}',
-        ),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onSelect != null
-            ? onSelect!(index)
-            : AppShell.openTab(context, index),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (index == 1)
-                ValueListenableBuilder<int>(
-                  valueListenable: ChatUpdates.instance.unreadCount,
-                  builder: (_, count, __) => Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      _assetIcon(
-                        image!,
-                        selectedIndex == index
-                            ? const Color(0xFF747474)
-                            : authRed,
-                        26,
-                      ),
-                      if (count > 0)
-                        Positioned(
-                          right: -17,
-                          top: -10,
-                          child: UnreadChatBadge(count: count),
-                        ),
-                    ],
-                  ),
-                )
-              else if (index == 3)
-                CustomPaint(
-                  key: const ValueKey('nav-explore-artwork'),
-                  size: const Size(24, 24),
-                  painter: _ExploreCompass(
-                    selectedIndex == index ? const Color(0xFF747474) : authRed,
-                  ),
-                )
-              else if (image != null)
-                _assetIcon(
-                  image,
-                  selectedIndex == index ? const Color(0xFF747474) : authRed,
-                  index == 0 ? 30 : 26,
-                )
-              else
-                Icon(
+    _NavArtwork artwork,
+  ) {
+    final color = selectedIndex == index ? const Color(0xFF747474) : authRed;
+    final icon = artwork == _NavArtwork.explore
+        ? CustomPaint(
+            key: const ValueKey('nav-explore-artwork'),
+            size: const Size.square(24),
+            painter: _ExploreCompass(color),
+          )
+        : CustomPaint(
+            size: const Size.square(24),
+            painter: _DestinationArtwork(artwork, color),
+          );
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selectedIndex == index,
+        child: GestureDetector(
+          key: ValueKey(
+            index == 1 ? 'nav-huddles' : 'nav-${label.toLowerCase()}',
+          ),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onSelect != null
+              ? onSelect!(index)
+              : AppShell.openTab(context, index),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (index == 1)
+                  ValueListenableBuilder<int>(
+                    valueListenable: ChatUpdates.instance.unreadCount,
+                  builder: (_, count, _) => Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        icon,
+                        if (count > 0)
+                          Positioned(
+                            right: -17,
+                            top: -10,
+                            child: UnreadChatBadge(count: count),
+                          ),
+                      ],
+                    ),
+                  )
+                else
                   icon,
-                  color: selectedIndex == index
-                      ? const Color(0xFF747474)
-                      : authRed,
-                  size: 24,
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selectedIndex == index
+                        ? const Color(0xFF747474)
+                        : authRed,
+                    fontFamily: clubFontFamily,
+                    fontSize: 10,
+                    height: 1.1,
+                    fontWeight: selectedIndex == index
+                        ? FontWeight.w500
+                        : FontWeight.w400,
+                  ),
                 ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selectedIndex == index
-                      ? const Color(0xFF747474)
-                      : authRed,
-                  fontFamily: clubFontFamily,
-                  fontSize: 10,
-                  height: 1.1,
-                  fontWeight: selectedIndex == index
-                      ? FontWeight.w500
-                      : FontWeight.w400,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
 
-  // The supplied PNGs have different transparent margins. Match their visible
-  // artwork while keeping every icon and label on the same 24 px slot.
-  Widget _assetIcon(ImageProvider image, Color color, double artworkSize) =>
-      SizedBox.square(
-        dimension: 24,
-        child: OverflowBox(
-          minWidth: artworkSize,
-          maxWidth: artworkSize,
-          minHeight: artworkSize,
-          maxHeight: artworkSize,
-          child: ImageIcon(image, color: color, size: artworkSize),
-        ),
-      );
+enum _NavArtwork { friends, huddles, feed, explore, profile }
+
+class _DestinationArtwork extends CustomPainter {
+  const _DestinationArtwork(this.destination, this.color);
+
+  final _NavArtwork destination;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    switch (destination) {
+      case _NavArtwork.friends:
+        canvas.drawCircle(const Offset(8.5, 7.5), 3.4, stroke);
+        canvas.drawPath(
+          Path()
+            ..moveTo(2, 20)
+            ..cubicTo(2, 12.1, 15, 12.1, 15, 20)
+            ..moveTo(15, 4.5)
+            ..cubicTo(20, 4, 20.4, 10.1, 16.1, 10.8)
+            ..moveTo(17, 13.9)
+            ..quadraticBezierTo(22, 15.1, 22, 20),
+          stroke,
+        );
+      case _NavArtwork.huddles:
+        canvas.drawPath(
+          Path()
+            ..addRRect(
+              RRect.fromRectAndRadius(
+                const Rect.fromLTRB(6.5, 3.3, 17.5, 9.5),
+                const Radius.circular(2.8),
+              ),
+            )
+            ..moveTo(10, 9.5)
+            ..lineTo(10, 11)
+            ..lineTo(12, 9.5)
+            ..moveTo(2.5, 20.4)
+            ..cubicTo(2.5, 16.3, 10.5, 16.3, 10.5, 20.4)
+            ..moveTo(13.5, 20.4)
+            ..cubicTo(13.5, 16.3, 21.5, 16.3, 21.5, 20.4),
+          stroke,
+        );
+        canvas.drawCircle(const Offset(6.5, 14.3), 1.9, stroke);
+        canvas.drawCircle(const Offset(17.5, 14.3), 1.9, stroke);
+      case _NavArtwork.feed:
+        stroke.strokeWidth = 1.45;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(4.5, 2.3, 19.5, 21.7),
+            const Radius.circular(2),
+          ),
+          stroke,
+        );
+        canvas.drawLine(const Offset(8, 8), const Offset(16, 8), stroke);
+        canvas.drawLine(const Offset(8, 12), const Offset(16, 12), stroke);
+        canvas.drawLine(const Offset(8, 16), const Offset(13.5, 16), stroke);
+      case _NavArtwork.profile:
+        canvas.drawCircle(const Offset(12, 7.2), 3.7, stroke);
+        canvas.drawPath(
+          Path()
+            ..moveTo(4.8, 20.5)
+            ..cubicTo(4.8, 11.6, 19.2, 11.6, 19.2, 20.5),
+          stroke,
+        );
+      case _NavArtwork.explore:
+        break;
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_DestinationArtwork oldDelegate) =>
+      oldDelegate.destination != destination || oldDelegate.color != color;
 }
 
 // Vector paths from assets/icons/nav-explore.svg, drawn at its original 25×25

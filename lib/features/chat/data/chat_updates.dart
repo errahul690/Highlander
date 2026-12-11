@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:Highlanders/features/auth/data/otp_api.dart';
 import 'package:Highlanders/core/session/session.dart';
+import 'package:Highlanders/core/network/realtime_client.dart';
 import 'package:Highlanders/features/community/data/community_api.dart';
 
 /// The shell and chat list share one authenticated delivery connection.
@@ -50,6 +51,12 @@ class ChatUpdates with WidgetsBindingObserver {
         (error) => Session.handleSocketError(error, sessionToken),
       );
       _socket!.on('blockStatusChanged', (_) => notifyChanged());
+      _socket!.on('posts:visibility-changed', (_) {
+        RealtimeClient.instance.dispatchSettingsUpdate({
+          'resource': 'post-visibility',
+          'action': 'refresh',
+        });
+      });
       _socket!.on('chatsRead', (_) => notifyChanged());
       _socket!.on('notification:new', (dynamic value) {
         if (value is Map && value['type'] == 'direct_message') return;

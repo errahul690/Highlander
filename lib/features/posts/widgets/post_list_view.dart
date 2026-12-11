@@ -15,6 +15,7 @@ class PostListView extends StatefulWidget {
     required this.onChanged,
     this.showPosts = true,
     this.alternative,
+    this.alternativeSliver,
     this.spacing = 6,
     this.afterFirstPosts,
     this.afterPostCount = 2,
@@ -22,6 +23,10 @@ class PostListView extends StatefulWidget {
     this.emptyLoading,
     this.holdEmpty = false,
     this.beforeHeader,
+    this.pinnedHeader,
+    this.subtleCards = false,
+    this.viewedProfileId,
+    this.postFooter,
   });
   final PostPager pager;
   final List<Widget> header;
@@ -29,6 +34,7 @@ class PostListView extends StatefulWidget {
   final Future<void> Function() onChanged;
   final bool showPosts;
   final Widget? alternative;
+  final Widget? alternativeSliver;
   final double spacing;
   final Widget? afterFirstPosts;
   final int afterPostCount;
@@ -36,6 +42,10 @@ class PostListView extends StatefulWidget {
   final Widget? emptyLoading;
   final bool holdEmpty;
   final Widget? beforeHeader;
+  final Widget? pinnedHeader;
+  final bool subtleCards;
+  final String? viewedProfileId;
+  final Widget? postFooter;
   @override
   State<PostListView> createState() => _PostListViewState();
 }
@@ -142,96 +152,123 @@ class _PostListViewState extends State<PostListView> {
   }
 
   @override
-  Widget build(BuildContext context) => CustomScrollView(
-    controller: _effectiveScroll,
-    // Start decoding upcoming cards before they enter the viewport.
-    scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
-    physics: const AlwaysScrollableScrollPhysics(),
-    slivers: [
-      if (widget.beforeHeader != null)
-        SliverToBoxAdapter(child: widget.beforeHeader),
-      SliverPadding(
-        padding: widget.padding,
-        sliver: SliverMainAxisGroup(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: widget.header,
-              ),
-            ),
-            if (!widget.showPosts)
+  Widget build(BuildContext context) {
+    final rows = widget.showPosts ? _rows() : const <_FeedRow>[];
+    final videoPosts = widget.showPosts
+        ? widget.pager.posts
+              .where((item) => '${item['video'] ?? ''}'.trim().isNotEmpty)
+              .toList()
+        : const <Map<String, dynamic>>[];
+
+    return CustomScrollView(
+      controller: _effectiveScroll,
+      // Start decoding upcoming cards before they enter the viewport.
+      scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (widget.beforeHeader != null)
+          SliverToBoxAdapter(child: widget.beforeHeader),
+        if (widget.pinnedHeader != null)
+          PinnedHeaderSliver(child: widget.pinnedHeader),
+        SliverPadding(
+          padding: widget.padding,
+          sliver: SliverMainAxisGroup(
+            slivers: [
               SliverToBoxAdapter(
-                child: widget.alternative ?? const SizedBox.shrink(),
-              )
-            else ...[
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final rows = _rows();
-                    final row = rows[index];
-                    if (row.section != null) return row.section;
-                    final post = row.post!;
-                    return Padding(
-                      key: ValueKey(post['_id']),
-                      padding: EdgeInsets.only(bottom: widget.spacing),
-                      child: FeedPostCard(
-                        post: post,
-                        videoPosts: widget.pager.posts
-                            .where(
-                              (item) =>
-                                  '${item['video'] ?? ''}'.trim().isNotEmpty,
-                            )
-                            .toList(),
-                        onChanged: widget.onChanged,
-                      ),
-                    );
-                  },
-                  childCount: _rows().length,
-                  addAutomaticKeepAlives: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.header,
                 ),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Center(
-                    child:
-                        widget.pager.posts.isEmpty &&
-                            (widget.pager.loading || widget.holdEmpty)
-                        ? (widget.emptyLoading ?? const StartupLoader())
-                        : widget.pager.refreshing &&
-                              widget.pager.posts.isNotEmpty
-                        ? const SizedBox.shrink()
-                        : widget.pager.loading
-                        ? const StartupLoader()
-                        : widget.pager.refreshError != null
-                        ? TextButton.icon(
-                            onPressed: widget.pager.refresh,
-                            icon: const Icon(Icons.refresh, size: 16),
-                            label: const Text('Refresh updates'),
-                          )
-                        : widget.pager.error != null
-                        ? TextButton(
-                            onPressed: widget.pager.retry,
-                            child: Text(widget.pager.error!),
-                          )
-                        : widget.pager.posts.isEmpty
-                        ? const Text('No posts yet')
-                        : widget.pager.hasMore
-                        ? TextButton(
-                            onPressed: widget.pager.next,
-                            child: const Text('Load more'),
-                          )
-                        : const SizedBox.shrink(),
+              if (!widget.showPosts)
+                widget.alternativeSliver ??
+                    SliverToBoxAdapter(
+                      child: widget.alternative ?? const SizedBox.shrink(),
+                    )
+              else ...[
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final row = rows[index];
+                      if (row.section != null) return row.section;
+                      final post = row.post!;
+                      final card = FeedPostCard(
+                        post: post,
+                        subtleSurface: widget.subtleCards,
+                        viewedProfileId: widget.viewedProfileId,
+                        videoPosts: videoPosts,
+                        onChanged: widget.onChanged,
+                      );
+                      return Padding(
+                        key: ValueKey(post['_id']),
+                        padding: EdgeInsets.only(bottom: widget.spacing),
+                        child:
+                            widget.subtleCards &&
+                                !MediaQuery.disableAnimationsOf(context)
+                            ? TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: 1),
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                child: card,
+                                builder: (_, value, child) => Opacity(
+                                  opacity: value,
+                                  child: Transform.translate(
+                                    offset: Offset(0, 6 * (1 - value)),
+                                    child: child,
+                                  ),
+                                ),
+                              )
+                            : card,
+                      );
+                    },
+                    childCount: rows.length,
+                    addAutomaticKeepAlives: false,
                   ),
                 ),
-              ),
+                SliverToBoxAdapter(
+                  child:
+                      widget.postFooter ??
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Center(
+                          child:
+                              widget.pager.posts.isEmpty &&
+                                  (widget.pager.loading || widget.holdEmpty)
+                              ? (widget.emptyLoading ?? const StartupLoader())
+                              : widget.pager.refreshing &&
+                                    widget.pager.posts.isNotEmpty
+                              ? const SizedBox.shrink()
+                              : widget.pager.loading
+                              ? const StartupLoader()
+                              : widget.pager.refreshError != null
+                              ? TextButton.icon(
+                                  onPressed: widget.pager.refresh,
+                                  icon: const Icon(Icons.refresh, size: 16),
+                                  label: const Text('Refresh updates'),
+                                )
+                              : widget.pager.error != null
+                              ? TextButton(
+                                  onPressed: widget.pager.retry,
+                                  child: Text(widget.pager.error!),
+                                )
+                              : widget.pager.posts.isEmpty
+                              ? const Text('No posts yet')
+                              : widget.pager.hasMore
+                              ? TextButton(
+                                  onPressed: widget.pager.next,
+                                  child: const Text('Load more'),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class PostListInsert {

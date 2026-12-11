@@ -550,7 +550,8 @@ extension _ChatActions on _ChatScreenState {
     _menuItem('search', 'Search', Icons.search),
     _menuItem('media', 'Media, links and docs', Icons.perm_media_outlined),
     _menuItem('starred', 'Starred messages', Icons.star_outline_rounded),
-    _menuItem('disappear', 'Disappearing messages', Icons.timer_outlined),
+    if (_direct)
+      _menuItem('disappear', 'Disappearing messages', Icons.timer_outlined),
     _menuItem('theme', 'Chat theme', Icons.palette_outlined),
     _menuItem('translate', 'Translation options', Icons.translate),
   ];
