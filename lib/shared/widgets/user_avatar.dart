@@ -16,12 +16,13 @@ class UserAvatar extends StatelessWidget {
     this.name = '',
     this.image = '',
     this.currentUser = false,
+    this.viewPhotoOnTap = true,
     this.radius = 20,
     this.backgroundColor = const Color(0xFFF7E7E5),
     this.foregroundColor = authRed,
   });
   final String userId, email, name, image;
-  final bool currentUser;
+  final bool currentUser, viewPhotoOnTap;
   final double radius;
   final Color backgroundColor, foregroundColor;
 
@@ -62,6 +63,8 @@ class UserAvatar extends StatelessWidget {
           ),
         ),
       );
+      if (!viewPhotoOnTap) return avatar;
+
       return Semantics(
         button: true,
         label: label.trim().isEmpty

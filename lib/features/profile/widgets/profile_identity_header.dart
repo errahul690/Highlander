@@ -351,6 +351,11 @@ class ProfileIdentityHeader extends StatelessWidget {
             offset: const Offset(0, -1),
             child: Icon(icon, size: 14, color: _red),
           )
+        else if (icon == Icons.calendar_today_outlined)
+          Transform.translate(
+            offset: const Offset(0, -1.5),
+            child: Icon(icon, size: 15, color: secondary),
+          )
         else
           Icon(icon, size: 15, color: secondary),
         SizedBox(width: isLocation ? 2 : 5),

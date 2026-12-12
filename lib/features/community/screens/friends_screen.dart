@@ -38,6 +38,10 @@ class _FriendsScreenState extends State<FriendsScreen>
     with WidgetsBindingObserver {
   static const _tabs = ['Friends', 'Requests', 'Suggestions'];
   static const _relations = ['following', 'followers', 'suggestions'];
+  static const _personActionStyle = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+  );
 
   int _tab = 0;
   late int _friendTab;
@@ -397,7 +401,67 @@ class _FriendsScreenState extends State<FriendsScreen>
       email: '${person['email'] ?? ''}',
       name: name,
       image: image,
+      viewPhotoOnTap: false,
       radius: radius,
+    );
+  }
+
+  Widget _personDetails(Map<String, dynamic> person) {
+    final name = '${person['full_name'] ?? 'Highlander'}';
+    final city = '${person['city'] ?? ''}'.trim();
+    final location = city.isEmpty ? '${person['location'] ?? ''}'.trim() : city;
+    final mutual = person['mutualCount'] ?? person['mutualFriends'];
+    final hasLocation = location.isNotEmpty;
+    final subtitle = hasLocation
+        ? location
+        : mutual is num && mutual > 0
+        ? '$mutual mutual ${mutual == 1 ? 'friend' : 'friends'}'
+        : '';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Color(0xFF202126),
+            fontFamily: clubFontFamily,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Icon(
+                hasLocation ? Icons.location_on_outlined : Icons.people_outline,
+                size: 14,
+                color: hasLocation
+                    ? const Color(0xFFA50034)
+                    : const Color(0xFF757078),
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF757078),
+                    fontFamily: clubFontFamily,
+                    fontSize: 13,
+                    height: 1.35,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -412,13 +476,6 @@ class _FriendsScreenState extends State<FriendsScreen>
     final following = saved?.following ?? person['isFollowing'] == true;
     final requested = saved?.requested ?? person['followRequested'] == true;
     final saving = _busy.contains(id);
-    final mutual = person['mutualCount'] ?? person['mutualFriends'];
-    final location = '${person['city'] ?? person['location'] ?? ''}'.trim();
-    final subtitle = mutual is num
-        ? '$mutual mutual ${mutual == 1 ? 'friend' : 'friends'}'
-        : location.isEmpty
-        ? 'Highlanders community'
-        : location;
     final message = relationIndex == 0 && following;
     final label = saving
         ? 'Saving...'
@@ -466,45 +523,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                     await openUserProfile(context, id);
                     if (mounted) setState(_load);
                   },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF16172D),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Row(
-                        children: [
-                          Icon(
-                            mutual is num
-                                ? Icons.people_outline
-                                : Icons.location_on_outlined,
-                            size: 13,
-                            color: const Color(0xFF7D7E92),
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFF7D7E92),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                  child: _personDetails(person),
                 ),
               ),
               const SizedBox(width: 8),
@@ -537,13 +556,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                         : Icons.person_add_alt_outlined,
                     size: 13,
                   ),
-                  label: Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  label: Text(label, style: _personActionStyle),
                 ),
               ),
               if (relationIndex == 0)
@@ -588,7 +601,6 @@ class _FriendsScreenState extends State<FriendsScreen>
     final id = '${request['_id']}';
     final person = Map<String, dynamic>.from(request['person'] as Map);
     final name = '${person['full_name'] ?? 'Highlander'}';
-    final location = '${person['city'] ?? ''}'.trim();
     final saving = _busy.contains(id);
     return Container(
       key: ValueKey('friend-request-$id'),
@@ -608,45 +620,17 @@ class _FriendsScreenState extends State<FriendsScreen>
       ),
       child: Row(
         children: [
-          InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => openUserProfile(context, '${person['_id']}'),
-            child: _avatar(person),
-          ),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 12,
-                      color: authMuted,
-                    ),
-                    const SizedBox(width: 3),
-                    Expanded(
-                      child: Text(
-                        location.isEmpty ? 'Highlanders community' : location,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: authMuted, fontSize: 10),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => openUserProfile(context, '${person['_id']}'),
+              child: Row(
+                children: [
+                  _avatar(person),
+                  const SizedBox(width: 10),
+                  Expanded(child: _personDetails(person)),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 7),
@@ -664,7 +648,7 @@ class _FriendsScreenState extends State<FriendsScreen>
               ),
               child: Text(
                 saving ? 'Wait…' : 'Accept',
-                style: const TextStyle(fontSize: 11),
+                style: _personActionStyle,
               ),
             ),
             const SizedBox(width: 5),
@@ -695,7 +679,7 @@ class _FriendsScreenState extends State<FriendsScreen>
               ),
               child: Text(
                 saving ? 'Wait…' : 'Pending',
-                style: const TextStyle(fontSize: 11),
+                style: _personActionStyle,
               ),
             ),
         ],
