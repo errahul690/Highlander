@@ -96,16 +96,26 @@ class PushAlerts {
         return;
       }
       final messaging = FirebaseMessaging.instance;
-      await messaging.setAutoInitEnabled(true);
       stage = 'notification_permission';
-      final permission = await messaging.requestPermission();
+      var permission = Platform.isIOS
+          ? await messaging.getNotificationSettings()
+          : await messaging.requestPermission();
+      if (Platform.isIOS &&
+          permission.authorizationStatus == AuthorizationStatus.notDetermined) {
+        permission = await messaging.requestPermission();
+      }
       _log(stage, permission.authorizationStatus.name);
+      if (!_enabled || generation != _generation || Session.token != session) {
+        return;
+      }
       if (Platform.isIOS &&
           permission.authorizationStatus == AuthorizationStatus.denied) {
         ready = false;
         retryable = false;
         return;
       }
+      stage = 'messaging_setup';
+      await messaging.setAutoInitEnabled(true);
       await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
         badge: true,
