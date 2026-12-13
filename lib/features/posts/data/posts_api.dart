@@ -259,6 +259,58 @@ class PostsApi {
     return res['post'] as Map<String, dynamic>;
   }
 
+  // Posts the signed-in person asked to publish later; only they see these.
+  static const scheduledPath = '/api/user/posts/scheduled';
+
+  Future<List<Map<String, dynamic>>> scheduledPosts() async {
+    final res = await request(scheduledPath);
+    return (res['posts'] as List? ?? const [])
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> schedulePost({
+    required String content,
+    required List<String> images,
+    required String video,
+    required DateTime publishAt,
+  }) async {
+    final res = await request(
+      scheduledPath,
+      method: 'POST',
+      body: {
+        'content': content,
+        'images': images,
+        'video': video,
+        'publishAt': publishAt.toUtc().toIso8601String(),
+      },
+    );
+    return Map<String, dynamic>.from(res['post'] as Map);
+  }
+
+  Future<Map<String, dynamic>> updateScheduledPost(
+    String id, {
+    String? content,
+    DateTime? publishAt,
+  }) async {
+    final res = await request(
+      '$scheduledPath/$id',
+      method: 'PUT',
+      body: {
+        if (content != null) 'content': content,
+        if (publishAt != null) 'publishAt': publishAt.toUtc().toIso8601String(),
+      },
+    );
+    return Map<String, dynamic>.from(res['post'] as Map);
+  }
+
+  Future<void> deleteScheduledPost(String id) =>
+      request('$scheduledPath/$id', method: 'DELETE');
+
+  Future<void> publishScheduledPost(String id) =>
+      request('$scheduledPath/$id/publish', method: 'POST');
+
   Future<void> reportPost(
     String id, {
     required String reason,

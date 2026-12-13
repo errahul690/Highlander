@@ -55,7 +55,7 @@ class _FeedFocusShowcaseState extends State<FeedFocusShowcase> {
     final single = widget.items.length == 1;
     return Padding(
       key: const ValueKey('feed-focus-section'),
-      padding: const EdgeInsets.only(top: 10, bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

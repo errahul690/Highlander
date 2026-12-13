@@ -38,7 +38,7 @@ class ChatUpdates with WidgetsBindingObserver {
         OtpApi.apiBase,
         io.OptionBuilder()
             .setTransports(['websocket'])
-            .setAuth({'token': Session.token})
+            .setAuth({'token': Session.token, 'presence': false})
             .disableAutoConnect()
             .enableForceNew()
             .build(),
@@ -63,7 +63,13 @@ class ChatUpdates with WidgetsBindingObserver {
         refreshNotificationCount();
       });
       // Socket.IO does not replay messages missed while disconnected.
-      _socket!.onConnect((_) => notifyChanged());
+      _socket!.onConnect((_) {
+        final state = WidgetsBinding.instance.lifecycleState;
+        _socket!.emit('setPresence', {
+          'active': state == null || state == AppLifecycleState.resumed,
+        });
+        notifyChanged();
+      });
     }
     _socket!.connect();
   }
@@ -150,11 +156,17 @@ class ChatUpdates with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _connect();
+      if (_socket?.connected == true) {
+        _socket!.emit('setPresence', {'active': true});
+      }
       notifyChanged();
       refreshNotificationCount();
     }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      if (_socket?.connected == true) {
+        _socket!.emit('setPresence', {'active': false});
+      }
       _socket?.disconnect();
     }
   }

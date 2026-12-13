@@ -23,6 +23,7 @@ class PostListView extends StatefulWidget {
     this.emptyLoading,
     this.holdEmpty = false,
     this.beforeHeader,
+    this.beforeHeaderSliver,
     this.pinnedHeader,
     this.subtleCards = false,
     this.viewedProfileId,
@@ -42,6 +43,7 @@ class PostListView extends StatefulWidget {
   final Widget? emptyLoading;
   final bool holdEmpty;
   final Widget? beforeHeader;
+  final Widget? beforeHeaderSliver;
   final Widget? pinnedHeader;
   final bool subtleCards;
   final String? viewedProfileId;
@@ -166,6 +168,7 @@ class _PostListViewState extends State<PostListView> {
       scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        if (widget.beforeHeaderSliver != null) widget.beforeHeaderSliver!,
         if (widget.beforeHeader != null)
           SliverToBoxAdapter(child: widget.beforeHeader),
         if (widget.pinnedHeader != null)

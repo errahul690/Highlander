@@ -566,10 +566,12 @@ class MatchPageFixtureCard extends StatelessWidget {
     super.key,
     required this.fixture,
     required this.onTap,
+    this.live = false,
   });
 
   final Fixture fixture;
   final VoidCallback onTap;
+  final bool live;
 
   @override
   Widget build(BuildContext context) {
@@ -627,6 +629,34 @@ class MatchPageFixtureCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  if (live) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: matchPageRed,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, size: 6, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text(
+                            'LIVE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   const ExcludeSemantics(
                     child: Icon(
                       Icons.arrow_forward_rounded,

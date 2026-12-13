@@ -1,3 +1,5 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -210,7 +212,8 @@ class _OtpScreenState extends State<OtpScreen> {
 
   void _help() {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      AppSnackBar(
+        tone: AppSnackBarTone.warning,
         content: Text(
           'Check your email address, inbox and spam folder, then try resending the code.',
         ),

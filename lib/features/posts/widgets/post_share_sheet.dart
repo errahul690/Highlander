@@ -1,3 +1,5 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -336,26 +338,8 @@ class _PostShareSheetState extends State<_PostShareSheet> {
       _error = failed.isEmpty ? null : failed.join('\n');
     });
     if (failed.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 64),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          duration: const Duration(milliseconds: 1200),
-          content: const Text(
-            'Sent',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: clubFontFamily,
-              color: Color(0xFF21845B),
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(AppSnackBar(content: Text('Post sent')));
       Navigator.of(context).pop(_changed);
     }
   }
@@ -365,7 +349,7 @@ class _PostShareSheetState extends State<_PostShareSheet> {
       await Clipboard.setData(ClipboardData(text: await _shareLink()));
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Link copied')));
+            .showSnackBar(AppSnackBar(content: Text('Link copied')));
       }
     } catch (error) {
       if (mounted) setState(() => _error = userFacingError(error));

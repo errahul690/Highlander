@@ -196,7 +196,7 @@ class _RecentResultsSectionState extends State<RecentResultsSection> {
               },
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
       );
     },

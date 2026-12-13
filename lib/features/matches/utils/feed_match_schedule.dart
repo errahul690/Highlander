@@ -80,7 +80,11 @@ int compareLatestFixtures(Fixture a, Fixture b) {
       .compareTo(matchKickoffMinutes(a.time) ?? -1);
 }
 
-FeedMatchSelection? selectFeedMatch(List<Fixture> fixtures, DateTime now) {
+FeedMatchSelection? selectFeedMatch(
+  List<Fixture> fixtures,
+  DateTime now, {
+  bool liveOnly = false,
+}) {
   final today = indiaDate(now);
   final choices = <(int, Fixture, FeedMatchPhase)>[];
   for (final fixture in fixtures) {
@@ -143,6 +147,9 @@ FeedMatchSelection? selectFeedMatch(List<Fixture> fixtures, DateTime now) {
       // A source-confirmed final result, rather than the clock, ends the live stage.
       choices.add((0, fixture, FeedMatchPhase.live));
     }
+  }
+  if (liveOnly) {
+    choices.removeWhere((choice) => choice.$3 != FeedMatchPhase.live);
   }
   choices.sort((a, b) {
     final rank = a.$1.compareTo(b.$1);

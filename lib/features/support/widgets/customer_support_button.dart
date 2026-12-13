@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/features/community/data/community_api.dart';
@@ -47,8 +48,12 @@ class _CustomerSupportButtonState extends State<CustomerSupportButton> {
       );
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _loading = false);
     }

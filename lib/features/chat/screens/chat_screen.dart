@@ -1,19 +1,30 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
+import 'package:Highlanders/features/chat/widgets/message_info_sheet.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
+import 'package:Highlanders/core/notifications/chat_notifications.dart';
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:Highlanders/shared/widgets/club_header.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:Highlanders/features/chat/widgets/chat_attachment_sheet.dart';
+import 'package:Highlanders/features/chat/screens/chat_media_preview_screen.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:Highlanders/features/community/data/community_api.dart';
+import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/core/network/network_read.dart';
 import 'package:Highlanders/features/chat/data/chat_media_cache.dart';
 import 'package:Highlanders/features/chat/widgets/chat_media_image.dart';
+import 'package:Highlanders/features/chat/widgets/chat_media_grid.dart';
+import 'package:Highlanders/features/chat/widgets/chat_system_notice.dart';
+import 'package:Highlanders/features/chat/widgets/chat_scheduled.dart';
+import 'package:Highlanders/features/chat/widgets/chat_delete_dialog.dart';
+import 'package:Highlanders/features/chat/widgets/disappearing_avatar_badge.dart';
+import 'package:Highlanders/features/chat/screens/contact_info_screen.dart';
 import 'package:Highlanders/features/chat/widgets/chat_file_attachment.dart';
 import 'package:Highlanders/features/chat/data/chat_updates.dart';
 import 'package:Highlanders/features/auth/data/otp_api.dart';
@@ -29,7 +40,6 @@ import 'package:Highlanders/features/chat/widgets/chat_post_preview.dart';
 import 'package:Highlanders/features/support/widgets/highlander_care_chat.dart';
 import 'package:Highlanders/features/chat/widgets/earlier_messages_button.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
-import 'package:Highlanders/features/community/widgets/invite_members_sheet.dart';
 import 'package:Highlanders/features/community/widgets/group_invitation_actions.dart';
 import 'package:Highlanders/features/chat/screens/chat_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/group_info_screen.dart';
@@ -38,18 +48,7 @@ import 'package:Highlanders/features/posts/widgets/post_share_sheet.dart';
 part 'chat_screen_actions.dart';
 part 'chat_inline_edit.dart';
 part 'chat_in_place_search.dart';
-
-enum _AttachmentChoice {
-  gallery('Gallery', Icons.photo_library_outlined, Color(0xFF287BC1)),
-  document('Document', Icons.description_outlined, Color(0xFF8152B2)),
-  audio('Audio', Icons.headphones_outlined, Color(0xFFF06A3D)),
-  camera('Camera', Icons.photo_camera_outlined, Color(0xFF19806D));
-
-  const _AttachmentChoice(this.label, this.icon, this.color);
-  final String label;
-  final IconData icon;
-  final Color color;
-}
+part 'chat_scheduled_actions.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -74,6 +73,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _update(VoidCallback change) => setState(change);
   static const _appLinks = MethodChannel('highlanders/app_links');
   final _text = TextEditingController();
+  // This sender's scheduled messages for this chat, soonest first.
+  List<Map<String, dynamic>> _scheduled = [];
+  bool _scheduling = false;
+  String? _scheduledBusy;
   final _scroll = ScrollController();
   final _textFocus = FocusNode();
   Map<String, dynamic>? _replyTo;
@@ -103,13 +106,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _actionBusy = false;
   Timer? _expiryTimer;
   final _messageAnchors = <String, GlobalKey>{};
+  var _anchorIds = <String, String>{};
   String? _highlightedMessage;
   Timer? _highlightTimer;
   int _quoteNavigation = 0;
   bool _replySupportConfirmed = false;
   List<Map<String, dynamic>> _messages = [];
   Map<String, dynamic>? _attachmentDraft;
-  Future<List<Map<String, dynamic>>>? _recentAttachmentImages;
+  bool _mediaPreviewOpen = false;
   bool _loading = true, _sending = false, _uploadingAttachment = false;
   String? _loadError;
   late String _permission;
@@ -122,6 +126,51 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _careBlocked = false, _careCleared = false, _careOnline = false;
   bool _blockedBy = false;
   bool _careBusy = false;
+  DateTime? _lastSeen;
+  bool _presenceAvailable = false;
+  Timer? _presenceTimer;
+  int _presenceRevision = 0;
+  String? get _presenceSubtitle {
+    if (!_direct ||
+        _careBlocked ||
+        _blockedBy ||
+        !_presenceAvailable ||
+        _socket?.connected != true)
+      return null;
+    if (_careOnline) return 'Online';
+    return _lastSeen == null ? null : chatLastSeenLabel(_lastSeen!);
+  }
+
+  void _applyPresence(dynamic data) {
+    if (!mounted ||
+        !_direct ||
+        data is! Map ||
+        data['email'] != widget.recipientEmail?.toLowerCase())
+      return;
+    _presenceRevision++;
+    setState(() {
+      _presenceAvailable = data['available'] == true;
+      _careOnline = _presenceAvailable && data['isOnline'] == true;
+      _lastSeen = _presenceAvailable && !_careOnline
+          ? DateTime.tryParse('${data['lastSeen'] ?? ''}')
+          : null;
+    });
+  }
+
+  void _refreshPresence() {
+    if (!_direct || _socket?.connected != true) return;
+    final revision = _presenceRevision;
+    _socket!.emitWithAck(
+      'checkStatus',
+      widget.recipientEmail,
+      ack: (data) {
+        if (_socket?.connected == true && revision == _presenceRevision) {
+          _applyPresence(data);
+        }
+      },
+    );
+  }
+
   bool get _direct => widget.recipientEmail != null;
   bool get _visible =>
       mounted &&
@@ -129,8 +178,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       (WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
   bool _markingRead = false, _readPending = false;
+  late final bool Function(Map<String, dynamic>) _notificationVisible =
+      (data) =>
+          _visible &&
+          (_direct
+              ? data['kind'] == 'chat' && data['email'] == widget.recipientEmail
+              : data['kind'] == 'room' &&
+                    data['roomId'] == widget.room?['_id']);
   Future<void> _markRead() async {
-    if (!_direct || !_visible) return;
+    if (!_visible) return;
     if (_markingRead) {
       _readPending = true;
       return;
@@ -139,6 +195,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       do {
         _readPending = false;
+        if (!_direct) {
+          final unread = _messages
+              .where(
+                (message) =>
+                    message['senderEmail'] != Session.email &&
+                    message['deletedAt'] == null &&
+                    !(message['readBy'] is List &&
+                        (message['readBy'] as List).contains(Session.email)),
+              )
+              .toList();
+          if (unread.isNotEmpty) {
+            final message = unread.last;
+            final success = await ChatNotifications.action({
+              'kind': 'room',
+              'messageId': '${message['_id']}',
+              'recipientEmail': Session.email,
+            }, 'read');
+            if (success) {
+              for (final row in unread) {
+                row['readBy'] = [...?row['readBy'] as List?, Session.email];
+              }
+            }
+          }
+          continue;
+        }
         // Persist through HTTP too: seeing history must not depend on a socket
         // having connected, or on a read broadcast reaching the shell socket.
         await CommunityApi.instance.request(
@@ -149,7 +230,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ChatUpdates.instance.notifyChanged();
       } while (_readPending && _visible);
     } catch (_) {
-      if (_visible && _socket?.connected == true) {
+      if (_direct && _visible && _socket?.connected == true) {
         _socket!.emitWithAck(
           'markAllRead',
           {'senderEmail': widget.recipientEmail},
@@ -165,8 +246,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void _receipt(dynamic data, {required bool read, bool single = false}) {
-    if (!mounted || !_direct || data is! Map) return;
-    if (!single &&
+    if (!mounted || data is! Map) return;
+    if (!_direct && data['conversationId'] != widget.room?['_id']) return;
+    if (_direct &&
+        !single &&
         (read ? data['readerEmail'] : data['receiverEmail']) !=
             widget.recipientEmail)
       return;
@@ -174,11 +257,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() {
       for (final message in _messages) {
         if (message['senderEmail'] != Session.email ||
-            message['receiverEmail'] != widget.recipientEmail)
+            (_direct && message['receiverEmail'] != widget.recipientEmail))
           continue;
         if (single && '${message['_id']}' != '${data['messageId']}') continue;
-        if (!read && ids is List && !ids.contains('${message['_id']}'))
-          continue;
+        if (ids is List && !ids.contains('${message['_id']}')) continue;
         message['delivered'] = true;
         if (read) message['read'] = true;
       }
@@ -200,6 +282,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    ChatNotifications.visibleChats.add(_notificationVisible);
     unawaited(_loadChatOptions());
     _expiryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _removeExpired();
@@ -210,46 +293,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _permission = '${widget.room?['chatPermission'] ?? 'all'}';
     if (widget.kind == 'groups') _refreshGroupInfo();
     WidgetsBinding.instance.addObserver(this);
+    _presenceTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_visible) _refreshPresence();
+    });
     _load();
+    unawaited(_loadScheduled());
     if (_direct) _loadCareStatus();
     if (Session.token.isNotEmpty) {
       _socket = io.io(
         OtpApi.apiBase,
         io.OptionBuilder()
             .setTransports(['websocket'])
-            .setAuth({'token': Session.token})
+            .setAuth({'token': Session.token, 'presence': false})
             .disableAutoConnect()
             .enableForceNew()
             .build(),
       );
       _socket!.onConnect((_) {
+        final state = WidgetsBinding.instance.lifecycleState;
+        _socket!.emit('setPresence', {
+          'active': state == null || state == AppLifecycleState.resumed,
+        });
         if (_direct) _loadCareStatus();
-        if (widget.isCare) {
-          _socket!.emitWithAck(
-            'checkStatus',
-            widget.recipientEmail,
-            ack: (data) {
-              if (mounted && data is Map)
-                setState(() => _careOnline = data['isOnline'] == true);
-            },
-          );
-        }
+        _refreshPresence();
         if (!_direct) {
           _socket!.emit('joinConversation', '${widget.room!['_id']}');
         }
         _load();
+        unawaited(_loadScheduled());
       });
-      if (widget.isCare) {
-        _socket!.on('userOnline', (data) {
-          if (mounted && data is Map && data['email'] == widget.recipientEmail)
-            setState(() => _careOnline = true);
-        });
-        _socket!.on('userOffline', (data) {
-          if (mounted && data is Map && data['email'] == widget.recipientEmail)
-            setState(() => _careOnline = false);
-        });
+      if (_direct) {
+        _socket!.on('userPresence', _applyPresence);
         _socket!.onDisconnect((_) {
-          if (mounted) setState(() => _careOnline = false);
+          _presenceRevision++;
+          if (mounted)
+            setState(() {
+              _careOnline = false;
+              _presenceAvailable = false;
+              _lastSeen = null;
+            });
         });
       }
       _socket!.on('receiveMessage', (dynamic message) {
@@ -280,8 +362,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             _careBlocked = data['blocked'] == true;
             _blockedBy = data['blockedBy'] == true;
           });
+          _refreshPresence();
         }
       });
+      _listenForScheduled(_socket!);
       _socket!.on('messagesDelivered', (data) => _receipt(data, read: false));
       _socket!.on(
         'messageRead',
@@ -296,10 +380,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _socket?.connect();
+      if (_socket?.connected == true) {
+        _socket!.emit('setPresence', {'active': true});
+      }
       _load();
       if (_direct) _loadCareStatus();
     }
-    if (state == AppLifecycleState.paused) _socket?.disconnect();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (_socket?.connected == true) {
+        _socket!.emit('setPresence', {'active': false});
+      }
+      _socket?.disconnect();
+    }
   }
 
   @override
@@ -313,12 +406,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _presenceTimer?.cancel();
+    ChatNotifications.visibleChats.remove(_notificationVisible);
     _searchDebounce?.cancel();
     _searchVersion++;
     _searchText.dispose();
     _searchFocus.dispose();
     _expiryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    // Disposing emits disconnect synchronously while mounted can still be true.
+    // Detach the UI callback before tearing down this screen's socket.
+    _socket?.off('disconnect');
     _socket?.dispose();
     _quoteNavigation++;
     _highlightTimer?.cancel();
@@ -454,9 +552,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _loadError = null;
       });
       _autoTranslateMessages();
-      if (_direct) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _markRead());
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _markRead());
       if (changed && !wasLoading && nearBottom) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _scroll.hasClients) {
@@ -493,7 +589,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _careBlocked = status['blocked'] == true;
           _blockedBy = status['blockedBy'] == true;
           _careCleared = status['cleared'] == true;
-          _careOnline = status['online'] == true;
         });
     } catch (error) {
       if (mounted) setState(() => _loadError = userFacingError(error));
@@ -536,8 +631,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _careBusy = false);
@@ -608,10 +707,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _careBusy = false);
+    }
+  }
+
+  Future<void> _confirmReplySupport(Map<String, dynamic>? reply) async {
+    if (reply != null && !_replySupportConfirmed) {
+      Object? features;
+      try {
+        features = await CommunityApi.instance.request('/message-features');
+      } catch (_) {
+        throw Exception(
+          'Reply is currently unavailable. Your message has not been sent. Please try again later.',
+        );
+      }
+      if (features is! Map || features['replies'] != true) {
+        throw Exception(
+          'Reply is currently unavailable. Your message has not been sent. Please try again later.',
+        );
+      }
+      _replySupportConfirmed = true;
     }
   }
 
@@ -631,22 +753,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     setState(() => _sending = true);
     try {
-      if (reply != null && !_replySupportConfirmed) {
-        Object? features;
-        try {
-          features = await CommunityApi.instance.request('/message-features');
-        } catch (_) {
-          throw Exception(
-            'Reply is currently unavailable. Your message has not been sent. Please try again later.',
-          );
-        }
-        if (features is! Map || features['replies'] != true) {
-          throw Exception(
-            'Reply is currently unavailable. Your message has not been sent. Please try again later.',
-          );
-        }
-        _replySupportConfirmed = true;
-      }
+      await _confirmReplySupport(reply);
       await CommunityApi.instance.request(
         _path,
         method: 'POST',
@@ -677,8 +784,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -686,17 +797,118 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _uploadPicked(Map<String, dynamic> picked) async {
+    final type = '${picked['type'] ?? ''}';
+    if (type.startsWith('image/') || type.startsWith('video/')) {
+      await _previewMedia([picked]);
+      return;
+    }
     setState(() => _uploadingAttachment = true);
     try {
       final uploaded = await CommunityApi.instance.uploadAttachment(picked);
       if (mounted) setState(() => _attachmentDraft = uploaded);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _pickGalleryMedia({int limit = 30}) async {
+    final files = await ImagePicker().pickMultipleMedia(limit: limit);
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'gif': 'image/gif',
+      'heic': 'image/heic',
+      'avif': 'image/avif',
+      'mp4': 'video/mp4',
+      'mov': 'video/quicktime',
+      'webm': 'video/webm',
+    };
+    return files
+        .map(
+          (file) => <String, dynamic>{
+            'path': file.path,
+            'name': file.name,
+            'type':
+                file.mimeType ??
+                types[file.name.split('.').last.toLowerCase()] ??
+                'application/octet-stream',
+          },
+        )
+        .toList();
+  }
+
+  Future<void> _previewMedia(List<Map<String, dynamic>> items) async {
+    if (!mounted ||
+        items.isEmpty ||
+        _mediaPreviewOpen ||
+        _editingMessage != null ||
+        !_canSend)
+      return;
+    _mediaPreviewOpen = true;
+    final reply = _replyTo;
+    final draftText = _text.text;
+    var replied = false;
+    try {
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ChatMediaPreviewScreen(
+            items: items,
+            recipient: widget.title,
+            initialCaption: draftText,
+            addMedia: (limit) => _pickGalleryMedia(limit: limit),
+            upload: CommunityApi.instance.uploadAttachment,
+            deliver: (attachment, caption) async {
+              if (!mounted || !_canSend)
+                throw Exception(
+                  'You cannot send to this conversation right now.',
+                );
+              final quote = replied ? null : reply;
+              await _confirmReplySupport(quote);
+              await CommunityApi.instance.request(
+                _path,
+                method: 'POST',
+                body: {
+                  'content': caption,
+                  if (_direct) 'email': widget.recipientEmail,
+                  if (quote != null) 'replyToId': '${quote['_id']}',
+                  'attachmentUrl': attachment['url'],
+                  'attachmentName': attachment['name'],
+                  'attachmentType': attachment['type'],
+                  if (attachment['thumbnail'] != null)
+                    'attachmentThumbnail': attachment['thumbnail'],
+                  for (final field in [
+                    'attachmentWidth',
+                    'attachmentHeight',
+                    'attachmentPreview',
+                  ])
+                    if (attachment[field] != null) field: attachment[field],
+                },
+              );
+              replied = true;
+              if (mounted)
+                setState(() {
+                  if (_text.text == draftText) _text.clear();
+                  if (identical(_replyTo, reply)) _replyTo = null;
+                });
+            },
+          ),
+        ),
+      );
+    } finally {
+      _mediaPreviewOpen = false;
+      if (mounted) await _load();
     }
   }
 
@@ -725,8 +937,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     }
   }
@@ -735,147 +951,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_editingMessage != null) return;
     if (_uploadingAttachment || _sending) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    _recentAttachmentImages =
-        _appLinks.invokeListMethod<Map>('getRecentChatImages').then(
-          (items) => (items ?? const <Map>[] )
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList(growable: false),
-        ).catchError((_) => const <Map<String, dynamic>>[]);
-    await _recentAttachmentImages;
-    if (!mounted) return;
-    final choice = await showModalBottomSheet<_AttachmentChoice>(
+    final choice = await showModalBottomSheet<ChatAttachmentChoice>(
       context: context,
-      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      useSafeArea: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _AttachmentChoice.values.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 0.82,
-                ),
-                itemBuilder: (gridContext, index) {
-                  final item = _AttachmentChoice.values[index];
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => Navigator.pop(sheetContext, item),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 62,
-                          height: 62,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: item.color.withValues(alpha: 0.08),
-                            border: Border.all(
-                              color: Theme.of(sheetContext).dividerColor,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(item.icon, color: item.color, size: 30),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF5F5A64),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              FutureBuilder<List<Map<String, dynamic>>>(
-                future: _recentAttachmentImages,
-                builder: (previewContext, snapshot) {
-                  final images = snapshot.data ?? const [];
-                  if (images.isEmpty) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SizedBox(
-                      height: 108,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: images.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(width: 8),
-                        itemBuilder: (_, index) {
-                          final image = images[index];
-                          final path = '${image['path'] ?? ''}';
-                          if (path.isEmpty) return const SizedBox.shrink();
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () {
-                              Navigator.pop(sheetContext);
-                              unawaited(_uploadPicked({
-                                'path': path,
-                                'name': '${image['name'] ?? 'image'}',
-                                'type': '${image['type'] ?? 'image/jpeg'}',
-                              }));
-                            },
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.file(
-                                File(path),
-                                width: 108,
-                                height: 98,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
+      builder: (sheetContext) => ChatAttachmentSheet(
+        onAction: (action) => Navigator.pop(sheetContext, action),
       ),
     );
-    if (!mounted || choice == null || _editingMessage != null ||
-        _sending || _uploadingAttachment) return;
-    if (choice == _AttachmentChoice.camera) return _pickCamera();
+    if (!mounted ||
+        choice == null ||
+        _editingMessage != null ||
+        _sending ||
+        _uploadingAttachment)
+      return;
+    if (choice == ChatAttachmentChoice.camera) return _pickCamera();
     try {
-      if (choice == _AttachmentChoice.gallery) {
-        final file = await ImagePicker().pickMedia();
-        if (file == null || !mounted) return;
-        const mediaTypes = {
-          'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
-          'webp': 'image/webp', 'gif': 'image/gif', 'heic': 'image/heic',
-          'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
-        };
-        await _uploadPicked({
-          'path': file.path,
-          'name': file.name,
-          'type': file.mimeType ?? mediaTypes[file.name.split('.').last.toLowerCase()]
-              ?? 'application/octet-stream',
-        });
+      if (choice == ChatAttachmentChoice.gallery) {
+        final files = await _pickGalleryMedia();
+        if (files.isNotEmpty && mounted) await _previewMedia(files);
         return;
       }
-      if (choice == _AttachmentChoice.audio) {
+      if (choice == ChatAttachmentChoice.audio) {
         final picked = await _appLinks.invokeMapMethod<String, dynamic>(
           'pickChatAudio',
         );
@@ -890,8 +992,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await _uploadPicked(picked);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     }
   }
@@ -909,30 +1015,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _chooseEmoji() async {
     const emojis = [
-      '😀',
-      '😂',
-      '😍',
-      '🥳',
-      '😎',
-      '🤩',
-      '😊',
-      '😉',
-      '👍',
-      '👏',
-      '🙌',
-      '💪',
-      '🙏',
-      '❤️',
-      '🔥',
-      '⚽',
-      '🏆',
-      '🎉',
-      '✅',
-      '⭐',
-      '💯',
-      '🚀',
-      '👋',
-      '🤝',
+      'ðŸ˜€',
+      'ðŸ˜‚',
+      'ðŸ˜',
+      'ðŸ¥³',
+      'ðŸ˜Ž',
+      'ðŸ¤©',
+      'ðŸ˜Š',
+      'ðŸ˜‰',
+      'ðŸ‘',
+      'ðŸ‘',
+      'ðŸ™Œ',
+      'ðŸ’ª',
+      'ðŸ™',
+      'â¤ï¸',
+      'ðŸ”¥',
+      'âš½',
+      'ðŸ†',
+      'ðŸŽ‰',
+      'âœ…',
+      'â­',
+      'ðŸ’¯',
+      'ðŸš€',
+      'ðŸ‘‹',
+      'ðŸ¤',
     ];
     final emoji = await showModalBottomSheet<String>(
       context: context,
@@ -1000,10 +1106,66 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openContactInfo() async {
+    final email = widget.recipientEmail;
+    if (email == null || widget.isCare) return;
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => ContactInfoScreen(
+          email: email,
+          name: widget.title,
+          image: widget.image,
+          disappearSeconds:
+              (_chatOptions['disappearSeconds'] as num?)?.toInt() ?? 0,
+          blocked: _careBlocked,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    final action = result?['action'];
+    if (action == 'block' || action == 'clear') {
+      unawaited(_careAction(clear: action == 'clear'));
+    } else if (action is String) {
+      _chatMenuAction(action);
+    }
+  }
+
+  // Tapping a sender's name in a group or huddle opens their profile.
+  bool _openingSender = false;
+  Future<void> _openSenderProfile(String email) async {
+    if (_openingSender || email.isEmpty) return;
+    _openingSender = true;
+    try {
+      final data = await CommunityApi.instance.request(
+        '/direct/contact?${Uri(queryParameters: {'email': email}).query}',
+      );
+      final id = data is Map && data['person'] is Map
+          ? '${(data['person'] as Map)['_id'] ?? ''}'
+          : '';
+      if (!mounted) return;
+      if (id.isEmpty) throw StateError('missing id');
+      await openUserProfile(context, id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            AppSnackBar(
+              tone: AppSnackBarTone.info,
+              content: const Text('This profile is not available.'),
+            ),
+          );
+      }
+    } finally {
+      _openingSender = false;
+    }
+  }
+
   Future<void> _openGroupInfo() async {
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
-        builder: (_) => GroupInfoScreen(groupId: '${widget.room!['_id']}'),
+        builder: (_) =>
+            GroupInfoScreen(groupId: '${widget.room!['_id']}', fromChat: true),
       ),
     );
     if (!mounted) return;
@@ -1011,21 +1173,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       Navigator.pop(context, result);
       return;
     }
+    // Search, media, starred, theme and translate are chat features.
+    final action = result?['action'];
+    if (action is String) _chatMenuAction(action);
     await _refreshGroupInfo();
-  }
-
-  Future<void> _inviteMembers() async {
-    if (widget.room == null) return;
-    if (widget.kind == 'groups' &&
-        _roomInfo['canManage'] != true &&
-        _roomInfo['canInvite'] != true)
-      return;
-    await InviteMembersSheet.show(
-      context,
-      roomId: '${widget.room!['_id']}',
-      roomTitle: widget.title,
-      kind: widget.kind ?? 'groups',
-    );
   }
 
   Widget? _attachment(Map<String, dynamic> message) {
@@ -1170,7 +1321,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted || navigation != _quoteNavigation) return;
       if (_olderError) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: const Text('Could not load the original message.'),
             action: SnackBarAction(
               label: 'Retry',
@@ -1185,7 +1337,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!mounted || navigation != _quoteNavigation) return;
     if (!hasMessage()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
+          tone: AppSnackBarTone.info,
           content: Text('The original message is no longer available.'),
         ),
       );
@@ -1201,7 +1354,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       current() && attempt < _messages.length + 4;
       attempt++
     ) {
-      final anchor = _messageAnchors[id]?.currentContext;
+      final anchor = _anchorFor(id)?.currentContext;
       if (anchor != null && anchor.mounted) {
         await Scrollable.ensureVisible(
           anchor,
@@ -1225,7 +1378,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       final builtIndices = <int>[
         for (var i = 0; i < _messages.length; i++)
-          if (_messageAnchors['${_messages[i]['_id'] ?? _messages[i]['id']}']
+          if (_anchorFor('${_messages[i]['_id'] ?? _messages[i]['id']}')
                   ?.currentContext !=
               null)
             i,
@@ -1244,24 +1397,60 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Widget _replyGesture(Map<String, dynamic> message, Widget child) {
+  /// Album members share the anchor of the album's last photo.
+  GlobalKey? _anchorFor(String id) => _messageAnchors[_anchorIds[id] ?? id];
+
+  void _toggleGroup(List<Map<String, dynamic>> group) {
+    if (group.length == 1) return _toggleMessage(group.single);
+    if (_actionBusy || _editingMessage != null) return;
+    final ids = [
+      for (final message in group) '${message['_id'] ?? message['id'] ?? ''}',
+    ].where((id) => id.isNotEmpty).toList();
+    if (ids.isEmpty) return;
+    _textFocus.unfocus();
+    setState(() {
+      if (ids.every(_selectedIds.contains)) {
+        _selectedIds.removeAll(ids);
+      } else {
+        for (final id in ids) {
+          if (_selectedIds.length >= 30) break;
+          _selectedIds.add(id);
+        }
+      }
+    });
+  }
+
+  Widget _replyGesture(
+    Map<String, dynamic> message,
+    Widget child, {
+    List<Map<String, dynamic>>? group,
+  }) {
     final id = '${message['_id'] ?? message['id']}';
+    final ids = group == null
+        ? {id}
+        : {for (final item in group) '${item['_id'] ?? item['id']}'};
     return KeyedSubtree(
       key: _messageAnchors.putIfAbsent(id, () => GlobalKey()),
       child: AnimatedContainer(
         key: ValueKey('message-highlight-$id'),
         duration: const Duration(milliseconds: 180),
         decoration: BoxDecoration(
-          color: _selectedIds.contains(id) || _highlightedMessage == id
+          color:
+              ids.any(_selectedIds.contains) ||
+                  ids.contains(_highlightedMessage)
               ? const Color(0x33900F32)
-              : _searching && _currentSearchId == id
+              : _searching && ids.contains(_currentSearchId)
               ? const Color(0x44F4C84B)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
         ),
         child: ChatReplyGesture(
           messageId: id,
-          onTap: _selectedIds.isEmpty ? null : () => _toggleMessage(message),
+          onTap: _selectedIds.isEmpty
+              ? null
+              : () => group == null
+                    ? _toggleMessage(message)
+                    : _toggleGroup(group),
           onReply:
               !_searching &&
                   _editingMessage == null &&
@@ -1274,6 +1463,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           onLongPress: () {
             if (_editingMessage != null) return;
             if (_searching) _closeChatSearch();
+            if (group != null && group.length > 1) return _toggleGroup(group);
             _messageOptions(message);
           },
           child: AbsorbPointer(
@@ -1314,7 +1504,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   const Padding(
                     padding: EdgeInsets.only(right: 8),
                     child: Text(
-                      '↪ Forwarded',
+                      'â†ª Forwarded',
                       style: TextStyle(color: authMuted, fontSize: 11),
                     ),
                   ),
@@ -1377,12 +1567,97 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _messageBubble(Map<String, dynamic> message) {
+  /// A single photo or an album drawn edge to edge in its bubble, or null when
+  /// the message needs the regular layout (reply, forward, pin, translation).
+  Widget? _mediaLeading(List<Map<String, dynamic>> group) {
+    final first = group.first;
+    final last = group.last;
+    if (!chatMessageIsPhoto(last)) return null;
+    if (group.length == 1 &&
+        _translations.containsKey('${first['_id'] ?? first['id']}'))
+      return null;
+    final photos = ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: group.length == 1
+          ? ChatMediaImage(
+              url: chatPhotoUrl(first),
+              thumbnail: '${first['attachmentThumbnail'] ?? ''}',
+              mediaWidth: (first['attachmentWidth'] as num?)?.toDouble(),
+              mediaHeight: (first['attachmentHeight'] as num?)?.toDouble(),
+              preview: '${first['attachmentPreview'] ?? ''}',
+              width: chatMediaWidth,
+              openOnTap: true,
+            )
+          : ChatMediaGrid(messages: group),
+    );
+    final forwarded = first['forwarded'] == true;
+    final pinned = last['pinnedAt'] != null;
+    final quote = first['replyTo'] is Map
+        ? Map<String, dynamic>.from(first['replyTo'] as Map)
+        : null;
+    if (!forwarded && !pinned && quote == null) return photos;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (forwarded || pinned)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(7, 3, 7, 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (forwarded) ...[
+                  const Icon(
+                    Icons.shortcut_rounded,
+                    size: 15,
+                    color: authMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'Forwarded',
+                    style: TextStyle(
+                      color: authMuted,
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+                if (forwarded && pinned) const SizedBox(width: 8),
+                if (pinned)
+                  const Icon(
+                    Icons.push_pin_rounded,
+                    size: 13,
+                    color: authMuted,
+                  ),
+              ],
+            ),
+          ),
+        if (quote != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 2),
+            child: ChatReplyPreview(
+              message: quote,
+              onTap: () => _jumpToOriginal(quote),
+            ),
+          ),
+        photos,
+      ],
+    );
+  }
+
+  Widget _messageBubble(List<Map<String, dynamic>> group) {
+    final message = group.last;
     final own = message['senderEmail'] == Session.email;
+    final media = message['deletedAt'] == null ? _mediaLeading(group) : null;
+    // Without a caption the ticks sit on the photo, so they are drawn white.
+    final onPhoto =
+        media != null && '${message['content'] ?? ''}'.trim().isEmpty;
     return _replyGesture(
       message,
+      group: group.length > 1 ? group : null,
       ChatMessageBubble(
         key: ValueKey('chat-message-${message['_id'] ?? message['id']}'),
+        mediaWidth: media == null ? null : chatMediaWidth,
         own: own,
         deleted: message['deletedAt'] != null,
         starred: message['starred'] == true && message['deletedAt'] == null,
@@ -1394,9 +1669,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         author: !_direct && !own
             ? '${message['senderName'] ?? 'Highlander'}'
             : null,
-        leading: _attachmentsWithReply(message),
+        onAuthorTap:
+            !_direct &&
+                !own &&
+                _selectedIds.isEmpty &&
+                '${message['senderEmail'] ?? ''}'.isNotEmpty
+            ? () => _openSenderProfile('${message['senderEmail']}')
+            : null,
+        leading: media ?? _attachmentsWithReply(message),
         time: messageTimeLabel(message),
-        status: _direct && own
+        status: own && (_direct || message['recipientEmails'] is List)
             ? Icon(
                 message['read'] == true || message['delivered'] == true
                     ? Icons.done_all
@@ -1410,7 +1692,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 size: 14,
                 color: message['read'] == true
                     ? const Color(0xFF168BD2)
+                    : onPhoto
+                    ? Colors.white
                     : const Color(0xFF83808A),
+                shadows: onPhoto
+                    ? const [Shadow(color: Color(0x99000000), blurRadius: 3)]
+                    : null,
               )
             : null,
       ),
@@ -1429,6 +1716,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ? _selectionBar()
       : ClubHeader(
           title: widget.title,
+          toolbarContentOffset: const Offset(0, -6),
           trailingPadding: 4,
           showSearch: false,
           showSupport: false,
@@ -1436,19 +1724,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           titleWidget: InkWell(
             key: widget.kind == 'groups'
                 ? const ValueKey('group-info-open')
+                : _direct
+                ? const ValueKey('contact-info-open')
                 : null,
-            onTap: widget.kind == 'groups' ? _openGroupInfo : null,
+            onTap: widget.kind == 'groups'
+                ? _openGroupInfo
+                : _direct
+                ? _openContactInfo
+                : null,
             child: Row(
               children: [
-                UserAvatar(
-                  email: widget.recipientEmail ?? '',
-                  name: widget.title,
-                  image: image,
-                  radius: 16,
-                  backgroundColor: const Color(0xFFFFF0EE),
-                  foregroundColor: const Color(0xFF8C1E24),
+                DisappearingAvatarBadge(
+                  seconds: _chatOptions['disappearSeconds'] as num?,
+                  child: UserAvatar(
+                    email: widget.recipientEmail ?? '',
+                    name: widget.title,
+                    image: image,
+                    radius: 23,
+                    backgroundColor: const Color(0xFFFFF0EE),
+                    foregroundColor: const Color(0xFF8C1E24),
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1462,13 +1759,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 18,
+                          fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          height: 1.15,
+                          height: 1.2,
                         ),
                       ),
                       if (subtitle != null) ...[
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 3),
                         Text(
                           subtitle,
                           maxLines: 1,
@@ -1476,8 +1773,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: .78),
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            height: 1.1,
+                            fontWeight: FontWeight.w500,
+                            height: 1.25,
                           ),
                         ),
                       ],
@@ -1564,6 +1861,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         blocked: _careBlocked,
         blockedBy: _blockedBy,
         online: _careOnline,
+        presenceLabel: _presenceSubtitle,
         cleared: _careCleared,
         error: _loadError,
         onSend: _send,
@@ -1593,15 +1891,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
+    final groups = groupChatMessages(
+      _messages,
+      canJoin: (message) =>
+          !_translations.containsKey('${message['_id'] ?? message['id']}'),
+    );
+    final scheduled = _searching ? const <Map<String, dynamic>>[] : _scheduled;
+    _anchorIds = {
+      for (final group in groups)
+        if (group.length > 1)
+          for (final message in group)
+            '${message['_id'] ?? message['id']}':
+                '${group.last['_id'] ?? group.last['id']}',
+    };
     final isGroup = widget.kind == 'groups';
     final hasNotice =
         _chatOptions['pinned'] is Map ||
         (_chatOptions['disappearSeconds'] as num? ?? 0) > 0;
-    final photo = widget.image.isNotEmpty
+    // A group's photo can change in Group info, so its fresh info wins.
+    final photo = isGroup && _roomInfo.containsKey('iconImage')
+        ? '${_roomInfo['iconImage'] ?? ''}'
+        : widget.image.isNotEmpty
         ? widget.image
         : '${widget.room?['iconImage'] ?? widget.room?['profile_photo'] ?? widget.room?['profileImage'] ?? ''}';
     final PreferredSizeWidget appBar = _chatBar(
       image: photo,
+      subtitle: _presenceSubtitle,
       // subtitle: _direct
       //     ? 'Direct message'
       //     : isCircle
@@ -1610,53 +1925,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       //     ? 'Group'
       //     : null,
       actions: [
-        if (isGroup) ...[
+        // Add members and group settings live in Group info.
+        if (isGroup)
           _chatMenu(
-            tooltip: 'Chat options',
-            items: _commonChatItems,
-            onSelected: _chatMenuAction,
-          ),
-          IconButton(
-            tooltip: 'Group info',
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-            padding: EdgeInsets.zero,
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: _openGroupInfo,
-            icon: const Icon(Icons.info_outline, size: 22),
-          ),
-          if (_roomInfo['canManage'] == true || _roomInfo['canInvite'] == true)
-            IconButton(
-              tooltip: 'Add members',
-              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-              padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: const Icon(
-                Icons.person_add_alt_1,
-                color: Colors.white,
-                size: 22,
-              ),
-              onPressed: _inviteMembers,
-            ),
-          if (_roomInfo['canManage'] == true)
-            IconButton(
-              tooltip: 'Group settings',
-              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-              padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: const Icon(
-                Icons.settings_outlined,
-                color: Colors.white,
-                size: 22,
-              ),
-              onPressed: _settings,
-            ),
-        ] else if (_direct)
+            tooltip: 'Group options',
+            onSelected: (value) => value == 'groupInfo'
+                ? unawaited(_openGroupInfo())
+                : _chatMenuAction(value),
+            items: [
+              _menuItem('groupInfo', 'Group info', Icons.info_outline),
+              ..._commonChatItems,
+            ],
+          )
+        else if (_direct)
           _chatMenu(
             tooltip: 'Chat options',
             onSelected: (value) {
@@ -1751,7 +2032,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
-                    : _messages.isEmpty
+                    : _messages.isEmpty && _scheduled.isEmpty
                     ? const Center(
                         child: Text(
                           'No messages yet.',
@@ -1778,28 +2059,75 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             12,
                             2,
                           ),
-                          itemCount: _messages.length + (_hasOlder ? 1 : 0),
-                          itemBuilder: (context, reverseIndex) {
-                            if (reverseIndex == _messages.length) {
+                          itemCount:
+                              scheduled.length +
+                              groups.length +
+                              (_hasOlder ? 1 : 0),
+                          itemBuilder: (context, listIndex) {
+                            // Scheduled messages sit below the newest message.
+                            if (listIndex < scheduled.length) {
+                              final row =
+                                  scheduled[scheduled.length - 1 - listIndex];
+                              final bubble = ChatScheduledBubble(
+                                key: ValueKey('scheduled-row-${row['_id']}'),
+                                message: row,
+                                busy: _scheduledBusy == row['_id'],
+                                onTap: () => unawaited(_scheduledAction(row)),
+                              );
+                              // The first (oldest) one carries the header.
+                              if (listIndex != scheduled.length - 1) {
+                                return bubble;
+                              }
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ChatScheduledHeader(count: scheduled.length),
+                                  bubble,
+                                ],
+                              );
+                            }
+                            final reverseIndex = listIndex - scheduled.length;
+                            if (reverseIndex == groups.length) {
                               return EarlierMessagesButton(
                                 loading: _loadingOlder,
                                 error: _olderError,
                                 onPressed: _loadOlder,
                               );
                             }
-                            final index = _messages.length - 1 - reverseIndex;
+                            final index = groups.length - 1 - reverseIndex;
+                            final group = groups[index];
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (messageDate(_messages[index])
-                                    case final date?)
+                                if (messageDate(group.first) case final date?)
                                   if (index == 0 ||
                                       !sameChatDay(
                                         date,
-                                        messageDate(_messages[index - 1]),
+                                        messageDate(groups[index - 1].last),
                                       ))
                                     ChatDateChip(label: chatDateLabel(date)),
-                                _messageBubble(_messages[index]),
+                                if (group.length == 1 &&
+                                    chatMessageIsNotice(group.first))
+                                  ChatSystemNotice(
+                                    message: group.first,
+                                    own:
+                                        group.first['senderEmail'] ==
+                                        Session.email,
+                                    onTap:
+                                        group.first['systemEvent'] ==
+                                                'disappearing' &&
+                                            _selectedIds.isEmpty &&
+                                            !_searching &&
+                                            _editingMessage == null
+                                        ? () => unawaited(
+                                            _openChatSettings(
+                                              initial: 'disappear',
+                                            ),
+                                          )
+                                        : null,
+                                  )
+                                else
+                                  _messageBubble(group),
                               ],
                             );
                           },
@@ -2021,50 +2349,65 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                     child: ValueListenableBuilder<TextEditingValue>(
                                       valueListenable: _text,
                                       builder: (context, value, child) =>
-                                          IconButton.filled(
-                                            tooltip: _editingMessage != null
-                                                ? 'Save edit'
-                                                : 'Send message',
-                                            style: IconButton.styleFrom(
-                                              backgroundColor: authRed,
-                                              foregroundColor: Colors.white,
-                                              disabledBackgroundColor: authRed,
-                                              disabledForegroundColor:
-                                                  Colors.white70,
-                                              minimumSize: const Size(48, 48),
-                                              maximumSize: const Size(48, 48),
-                                              padding: EdgeInsets.zero,
-                                              tapTargetSize:
-                                                  MaterialTapTargetSize
-                                                      .shrinkWrap,
-                                            ),
-                                            onPressed: _editingMessage != null
-                                                ? (_canSaveInlineEdit
-                                                      ? _saveInlineEdit
-                                                      : null)
-                                                : (_sending ||
-                                                          _uploadingAttachment
-                                                      ? null
-                                                      : _send),
-                                            icon:
-                                                (_editingMessage != null
-                                                    ? _savingEdit
-                                                    : _sending)
-                                                ? const SizedBox(
-                                                    width: 20,
-                                                    height: 20,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                          color: Colors.white,
-                                                        ),
+                                          GestureDetector(
+                                            key: const ValueKey('chat-send'),
+                                            // Long-press Send to schedule the text.
+                                            onLongPress:
+                                                _canSchedule &&
+                                                    value.text.trim().isNotEmpty
+                                                ? () => unawaited(
+                                                    _scheduleDraft(),
                                                   )
-                                                : Icon(
-                                                    _editingMessage != null
-                                                        ? Icons.check_rounded
-                                                        : Icons.send,
-                                                    color: Colors.white,
-                                                  ),
+                                                : null,
+                                            child: IconButton.filled(
+                                              // No tooltip on Send: its
+                                              // long-press would show it
+                                              // instead of scheduling.
+                                              tooltip: _editingMessage != null
+                                                  ? 'Save edit'
+                                                  : null,
+                                              style: IconButton.styleFrom(
+                                                backgroundColor: authRed,
+                                                foregroundColor: Colors.white,
+                                                disabledBackgroundColor:
+                                                    authRed,
+                                                disabledForegroundColor:
+                                                    Colors.white70,
+                                                minimumSize: const Size(48, 48),
+                                                maximumSize: const Size(48, 48),
+                                                padding: EdgeInsets.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed: _editingMessage != null
+                                                  ? (_canSaveInlineEdit
+                                                        ? _saveInlineEdit
+                                                        : null)
+                                                  : (_sending ||
+                                                            _uploadingAttachment
+                                                        ? null
+                                                        : _send),
+                                              icon:
+                                                  (_editingMessage != null
+                                                      ? _savingEdit
+                                                      : _sending)
+                                                  ? const SizedBox(
+                                                      width: 20,
+                                                      height: 20,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: Colors.white,
+                                                          ),
+                                                    )
+                                                  : Icon(
+                                                      _editingMessage != null
+                                                          ? Icons.check_rounded
+                                                          : Icons.send,
+                                                      color: Colors.white,
+                                                    ),
+                                            ),
                                           ),
                                     ),
                                   ),

@@ -25,6 +25,8 @@ class ChatMediaImage extends StatefulWidget {
     this.height,
     this.openOnTap = false,
     this.blurPreview = false,
+    this.compact = false,
+    this.clampAspect = true,
   });
   final String url, thumbnail, preview;
   final double? mediaWidth, mediaHeight;
@@ -32,6 +34,13 @@ class ChatMediaImage extends StatefulWidget {
   final double? height;
   final bool openOnTap;
   final bool blurPreview;
+
+  /// Shows the download control as an icon only, for small album tiles.
+  final bool compact;
+
+  /// Keeps very tall or very wide photos to a bubble-friendly shape; the
+  /// photo is cropped to fill it, like WhatsApp.
+  final bool clampAspect;
   @override
   State<ChatMediaImage> createState() => _ChatMediaImageState();
 }
@@ -203,7 +212,10 @@ class _ChatMediaImageState extends State<ChatMediaImage> {
 
   Widget _frame(BuildContext context, double width) => SizedBox(
     width: width,
-    height: widget.height ?? width / _aspectRatio,
+    height:
+        widget.height ??
+        width /
+            (widget.clampAspect ? _aspectRatio.clamp(.62, 1.9) : _aspectRatio),
     child: Stack(
       fit: StackFit.expand,
       children: [
@@ -218,7 +230,7 @@ class _ChatMediaImageState extends State<ChatMediaImage> {
             ),
             child: Image.memory(
               _bytes!,
-              fit: widget.height == null ? BoxFit.contain : BoxFit.cover,
+              fit: BoxFit.cover,
               // Decode the original at the screen pixel density, not thumbnail size.
               cacheWidth: _original
                   ? (widget.width * MediaQuery.devicePixelRatioOf(context))
@@ -246,10 +258,12 @@ class _ChatMediaImageState extends State<ChatMediaImage> {
                 onTap: _downloading ? null : _tap,
                 borderRadius: BorderRadius.circular(24),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
+                  padding: widget.compact
+                      ? const EdgeInsets.all(10)
+                      : const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -270,19 +284,21 @@ class _ChatMediaImageState extends State<ChatMediaImage> {
                           size: 20,
                           color: Colors.white,
                         ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _downloading
-                            ? 'Downloading…'
-                            : _downloadFailed
-                            ? 'Retry'
-                            : 'Download',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                      if (!widget.compact) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          _downloading
+                              ? 'Downloading…'
+                              : _downloadFailed
+                              ? 'Retry'
+                              : 'Download',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

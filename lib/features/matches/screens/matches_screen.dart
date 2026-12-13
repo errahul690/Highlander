@@ -208,7 +208,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
               if (hero != null)
                 MatchPageHero(
                   fixture: hero,
-                  live: _isLive(hero),                  resultLabel: resultsTab ? 'Latest Result' : null,
+                  live: _isLive(hero),                  onWatchLive: _isLive(hero) && hero.liveUrl.trim().isNotEmpty                      ? () => _openFixture(context, hero)                      : null,                  resultLabel: resultsTab ? 'Latest Result' : null,
                   onOpen: () => resultsTab
                       ? _openReport(context, hero)
                       : _openFixture(context, hero),
@@ -304,6 +304,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 for (final fixture in upcoming)
                   MatchPageFixtureCard(
                     fixture: fixture,
+                    live: _isLive(fixture),
                     onTap: () => _openFixture(context, fixture),
                   ),
               ],

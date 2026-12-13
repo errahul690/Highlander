@@ -1,120 +1,126 @@
 import 'package:flutter/material.dart';
 
-import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 
-enum AppSnackBarTone { success, error }
+enum AppSnackBarTone { success, error, info, warning }
 
-/// Floating confirmation card: a tinted icon, a short title and optional detail.
-///
-/// Use for outcomes the user should notice, e.g. "Profile updated".
+/// Shared feedback card. Keep actions such as Retry in the native snackbar so
+/// keyboard navigation, screen readers and accessible timeouts still work.
+class AppSnackBar extends SnackBar {
+  AppSnackBar({
+    super.key,
+    required Widget content,
+    String? message,
+    AppSnackBarTone tone = AppSnackBarTone.success,
+    super.duration = const Duration(seconds: 3),
+    super.action,
+  }) : super(
+         content: _FeedbackContent(
+           message: message,
+           tone: tone,
+           child: content,
+         ),
+         behavior: SnackBarBehavior.floating,
+         backgroundColor: Colors.white,
+         elevation: 6,
+         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+         padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+         shape: const RoundedRectangleBorder(
+           borderRadius: BorderRadius.all(Radius.circular(18)),
+           side: BorderSide(color: Color(0xFFF0E1E6)),
+         ),
+         showCloseIcon: true,
+         closeIconColor: authMuted,
+       );
+}
+
 void showAppSnackBar(
   BuildContext context, {
   required String title,
   String? message,
   AppSnackBarTone tone = AppSnackBarTone.success,
-  Duration duration = const Duration(milliseconds: 2600),
+  Duration duration = const Duration(seconds: 3),
 }) {
-  final messenger = ScaffoldMessenger.of(context);
-  messenger
+  ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        // Let the card's own soft shadow show instead of being cut off.
-        clipBehavior: Clip.none,
-        padding: EdgeInsets.zero,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      AppSnackBar(
+        content: Text(title),
+        message: message,
+        tone: tone,
         duration: duration,
-        content: _AppSnackCard(title: title, message: message, tone: tone),
       ),
     );
 }
 
-class _AppSnackCard extends StatelessWidget {
-  const _AppSnackCard({
-    required this.title,
+class _FeedbackContent extends StatelessWidget {
+  const _FeedbackContent({
+    required this.child,
     required this.message,
     required this.tone,
   });
 
-  final String title;
+  final Widget child;
   final String? message;
   final AppSnackBarTone tone;
 
   @override
   Widget build(BuildContext context) {
-    final success = tone == AppSnackBarTone.success;
-    final accent = success ? const Color(0xFF1F8A5B) : brandAccent;
-    final tint = success ? const Color(0xFFE6F5EE) : brandAccentLight;
+    final icon = switch (tone) {
+      AppSnackBarTone.success => Icons.check_rounded,
+      AppSnackBarTone.error => Icons.error_outline_rounded,
+      AppSnackBarTone.info => Icons.info_outline_rounded,
+      AppSnackBarTone.warning => Icons.warning_amber_rounded,
+    };
+    final warning = tone == AppSnackBarTone.warning;
     final detail = message?.trim() ?? '';
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFEDE7EA)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x172A0A18),
-              blurRadius: 18,
-              offset: Offset(0, 4),
-            ),
-          ],
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: warning ? const Color(0xFFFFF3DC) : const Color(0xFFFBEAF0),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            color: warning ? const Color(0xFF8A5700) : clubRed,
+            size: 25,
+          ),
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-              child: Icon(
-                success ? Icons.check_rounded : Icons.error_outline_rounded,
-                color: accent,
-                size: 21,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DefaultTextStyle(
+                style: const TextStyle(
+                  fontFamily: clubFontFamily,
+                  color: clubInk,
+                  fontSize: 14,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                ),
+                child: child,
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: clubFontFamily,
-                      color: clubInk,
-                      fontSize: 14.5,
-                      height: 1.25,
-                      fontWeight: FontWeight.w700,
-                    ),
+              if (detail.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  style: const TextStyle(
+                    fontFamily: clubFontFamily,
+                    color: authMuted,
+                    fontSize: 12,
+                    height: 1.35,
                   ),
-                  if (detail.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      detail,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: clubFontFamily,
-                        color: authMuted,
-                        fontSize: 12.5,
-                        height: 1.3,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

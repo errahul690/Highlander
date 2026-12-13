@@ -6,12 +6,10 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
-import 'package:Highlanders/core/notifications/notification_router.dart';
 import 'package:Highlanders/core/notifications/push_alerts.dart';
+import 'package:Highlanders/core/notifications/chat_notifications.dart';
 import 'package:Highlanders/features/auth/data/otp_api.dart';
 import 'package:Highlanders/core/session/session.dart';
-
-const _messageChannel = 'highlanders_messages';
 
 bool get _underTest => Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -28,8 +26,9 @@ class MessageAlerts {
     await _clearOngoingNotification();
     _foreground = true;
     await _prepareNotes();
-    await PushAlerts.start();
+    unawaited(ChatNotifications.flush());
     _connect();
+    unawaited(PushAlerts.start());
   }
 
   static void setForeground(bool foreground) {
@@ -38,11 +37,13 @@ class MessageAlerts {
     if (foreground) {
       _connect();
       unawaited(PushAlerts.start());
+      unawaited(ChatNotifications.flush());
     }
   }
 
   static Future<void> stop() async {
     if (_underTest) return;
+    ChatNotifications.clearReceived();
     _token = '';
     _socket?.dispose();
     _socket = null;
@@ -72,7 +73,7 @@ class MessageAlerts {
       OtpApi.apiBase,
       io.OptionBuilder()
           .setTransports(['websocket'])
-          .setAuth({'token': _token})
+          .setAuth({'token': _token, 'presence': false})
           .enableForceNew()
           .build(),
     );
@@ -84,6 +85,7 @@ class MessageAlerts {
       (error) => Session.handleSocketError(error, sessionToken),
     );
     socket.on('notification:new', _onAlert);
+    socket.onConnect((_) => unawaited(ChatNotifications.flush()));
     socket.connect();
     _socket = socket;
   }
@@ -104,16 +106,27 @@ class MessageAlerts {
         : 'Sent a message';
     final receiver = '${value['receiverEmail'] ?? ''}'.trim();
     final roomId = '${value['conversationId'] ?? ''}'.trim();
+    final data = <String, dynamic>{
+      'kind': receiver.isEmpty && roomId.isNotEmpty ? 'room' : 'chat',
+      'email': sender,
+      'name': name.isEmpty ? 'New message' : name,
+      'roomId': roomId,
+      'roomKind': '${value['roomKind'] ?? 'groups'}',
+      'roomName': '${value['roomName'] ?? ''}',
+      'messageId': '${value['_id'] ?? ''}',
+      'recipientEmail': email,
+    };
+    unawaited(ChatNotifications.action(data, 'delivered'));
     _show(
-      name.isEmpty ? 'New message' : name,
-      preview,
-      payload: jsonEncode({
-        'kind': receiver.isEmpty && roomId.isNotEmpty ? 'room' : 'chat',
-        'email': sender,
-        'name': name.isEmpty ? 'New message' : name,
-        'roomId': roomId,
-        'roomKind': '${value['roomKind'] ?? 'groups'}',
-      }),
+      receiver.isEmpty && '${value['roomName'] ?? ''}'.isNotEmpty
+          ? '${value['roomName']}'
+          : name.isEmpty
+          ? 'New message'
+          : name,
+      receiver.isEmpty
+          ? '${name.isEmpty ? 'Member' : name}: $preview'
+          : preview,
+      payload: jsonEncode(data),
     );
   }
 
@@ -151,23 +164,13 @@ class MessageAlerts {
 
   static Future<void> _prepareNotes() async {
     if (_notesReady) return;
-    await _notes.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        // PushAlerts owns the iOS notification permission prompt.
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
-      onDidReceiveNotificationResponse: _onTap,
-    );
+    await ChatNotifications.initialize();
     if (!_launchHandled) {
       _launchHandled = true;
       final launch = await _notes.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) {
-        NotificationRouter.handle(launch?.notificationResponse?.payload);
+        final response = launch?.notificationResponse;
+        if (response != null) await ChatNotifications.respond(response);
       }
     }
     await _notes
@@ -178,38 +181,19 @@ class MessageAlerts {
     _notesReady = true;
   }
 
-  static void _onTap(NotificationResponse response) {
-    NotificationRouter.handle(response.payload);
-  }
-
   static Future<void> _show(
     String title,
     String body, {
     String? payload,
   }) async {
-    if (_foreground || PushAlerts.ready) return;
     final text = body.length > 180 ? '${body.substring(0, 177)}...' : body;
     try {
       await _prepareNotes();
-      await _notes.show(
-        id: DateTime.now().millisecondsSinceEpoch.remainder(100000),
-        title: title,
-        body: text,
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _messageChannel,
-            'Messages',
-            channelDescription: 'New messages and alerts',
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
-          ),
-          iOS: DarwinNotificationDetails(
-            presentAlert: true,
-            presentSound: true,
-          ),
-        ),
-        payload: payload,
+      await ChatNotifications.receive(
+        ChatNotifications.decode(payload),
+        title,
+        text,
+        foreground: _foreground,
       );
     } catch (_) {}
   }

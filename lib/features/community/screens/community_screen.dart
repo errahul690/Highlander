@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 
@@ -22,7 +23,11 @@ import 'package:Highlanders/core/theme/theme.dart';
 import 'package:Highlanders/features/community/widgets/community_icons.dart';
 import 'package:Highlanders/features/community/widgets/invite_members_sheet.dart';
 import 'package:Highlanders/features/chat/screens/chat_screen.dart';
-import 'package:Highlanders/features/chat/screens/chat_settings_screen.dart' show chatPermissionItems;
+import 'package:Highlanders/features/chat/widgets/disappearing_avatar_badge.dart';
+import 'package:Highlanders/features/onboarding/feature_tours.dart';
+import 'package:Highlanders/features/onboarding/tour_steps.dart';
+import 'package:Highlanders/features/chat/screens/chat_settings_screen.dart'
+    show chatPermissionItems;
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 
 class CommunityScreen extends StatefulWidget {
@@ -49,6 +54,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
     CommunityIcons.groups,
   ];
   late int _tab;
+  // Highlighted by the first-visit tour.
+  final _tabKeys = List.generate(3, (_) => GlobalKey());
+  final _searchKey = GlobalKey();
   final _search = TextEditingController();
   late Future<List<Map<String, dynamic>>> _rows;
   final _rowReads = <String, RetainedRead<List<Map<String, dynamic>>>>{};
@@ -75,6 +83,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   void initState() {
     super.initState();
     _tab = widget.initialIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeTour());
     SupportHubRepository.instance.addListener(_onSupportHubName);
     _reload();
     _chatSubscription = ChatUpdates.instance.changes.listen(
@@ -91,7 +100,22 @@ class _CommunityScreenState extends State<CommunityScreen> {
   @override
   void didUpdateWidget(covariant CommunityScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isActive && !oldWidget.isActive) _refreshChats();
+    if (widget.isActive && !oldWidget.isActive) {
+      _refreshChats();
+      _maybeTour();
+    }
+  }
+
+  void _maybeTour() {
+    if (!mounted || !widget.isActive) return;
+    unawaited(
+      FeatureTours.maybeShow(
+        context,
+        name: 'huddles',
+        steps: () => huddlesTourSteps(tabKeys: _tabKeys, searchKey: _searchKey),
+        stillVisible: () => mounted && widget.isActive,
+      ),
+    );
   }
 
   Future<void> _refreshChats() async {
@@ -136,7 +160,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
   void _error(Object error) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingError(error))),
+        AppSnackBar(
+          tone: AppSnackBarTone.error,
+          content: Text(userFacingError(error)),
+        ),
       );
     }
   }
@@ -183,15 +210,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _createGroup() async {
-    final created = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (_) => const _CreateGroup(),
-    );
+    final created = await showCreateGroupSheet(context);
     if (created != null && mounted) {
       setState(_reload);
       await _open(created);
@@ -238,8 +257,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
       try {
         await CommunityApi.instance.request('/groups/$id', method: 'DELETE');
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Group "$name" deleted')));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(AppSnackBar(content: Text('Group "$name" deleted')));
           setState(_reload);
         }
       } catch (error) {
@@ -284,7 +304,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         );
         if (mounted) {
           ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Left "$name"')));
+              .showSnackBar(AppSnackBar(content: Text('Left "$name"')));
           setState(_reload);
         }
       } catch (error) {
@@ -339,6 +359,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           for (var i = 0; i < 3; i++) ...[
             if (i > 0) const SizedBox(width: 8),
             Expanded(
+              key: _tabKeys[i],
               child: Material(
                 color: _tab == i ? brandAccent : Colors.white,
                 elevation: _tab == i ? 2 : 0,
@@ -417,6 +438,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
+        key: _searchKey,
         height: 44,
         decoration: BoxDecoration(
           color: Colors.white,
@@ -777,11 +799,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
           leading: row['isCare'] == true
               ? const SupportHubAvatar()
-              : UserAvatar(
-                  email: '${row['email'] ?? ''}',
-                  name: name,
-                  image: '${row['iconImage'] ?? ''}',
-                  radius: 25,
+              : DisappearingAvatarBadge(
+                  seconds: row['disappearSeconds'] as num?,
+                  child: UserAvatar(
+                    email: '${row['email'] ?? ''}',
+                    name: name,
+                    image: '${row['iconImage'] ?? ''}',
+                    radius: 25,
+                  ),
                 ),
           title: Row(
             children: [
@@ -942,6 +967,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
     itemBuilder: (context, index) => _groupTile(rows[index]),
   );
 }
+
+/// Opens the "Create a group" sheet; returns the new group, or null.
+Future<Map<String, dynamic>?> showCreateGroupSheet(BuildContext context) =>
+    showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (_) => const _CreateGroup(),
+    );
 
 class _CreateGroup extends StatefulWidget {
   const _CreateGroup();
@@ -1217,7 +1254,10 @@ class _PeopleScreenState extends State<CommunityPeopleScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(error))),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
         );
       }
     } finally {

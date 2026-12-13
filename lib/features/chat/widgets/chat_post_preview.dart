@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:Highlanders/core/network/network_read.dart';
 import 'package:Highlanders/features/gallery/widgets/gallery_image.dart';
@@ -38,8 +39,12 @@ class _ChatPostPreviewState extends State<ChatPostPreview> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _opening = false);

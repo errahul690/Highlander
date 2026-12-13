@@ -1,3 +1,5 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,6 +15,7 @@ import 'package:Highlanders/features/posts/data/posts_api.dart';
 import 'package:Highlanders/core/network/network_read.dart';
 import 'package:Highlanders/core/network/realtime_client.dart';
 import 'package:Highlanders/core/session/session.dart';
+import 'package:Highlanders/features/chat/widgets/chat_scheduled.dart';
 import 'package:Highlanders/features/posts/widgets/post_video.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 
@@ -140,10 +143,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       );
       RealtimeClient.instance.dispatchSettingsUpdate({'resource': 'posts'});
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Post created successfully!'),
-          backgroundColor: Color(0xFF1B8755),
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        AppSnackBar(
+          content: Text('Post shared!'),
+          message: 'Your post is now on the feed.',
         ),
       );
       Navigator.of(context).pop();
@@ -155,6 +160,64 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  // Uploads the media now and asks the server to publish the post at the
+  // chosen time; it stays visible only to its author until then.
+  Future<void> _schedule() async {
+    if (_saving || _rewriting || !_hasContent) return;
+    final when = await showChatSchedulePicker(
+      context,
+      title: 'Schedule post',
+      preview: _body.text.trim().isNotEmpty
+          ? _body.text.trim()
+          : _video != null
+          ? 'Video post'
+          : _images.length == 1
+          ? 'Photo post'
+          : '${_images.length} photos',
+    );
+    if (when == null || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
+    try {
+      final images = <String>[];
+      for (final image in _images) {
+        images.add(await PostsApi.instance.upload(image));
+      }
+      final video = _video == null
+          ? ''
+          : await PostsApi.instance.upload(_video!);
+      await PostsApi.instance.schedulePost(
+        content: _body.text.trim(),
+        images: images,
+        video: video,
+        publishAt: when,
+      );
+      RealtimeClient.instance.dispatchSettingsUpdate({
+        'resource': 'scheduled-posts',
+      });
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        AppSnackBar(
+          content: const Text('Post scheduled'),
+          message:
+              'Goes live ${chatScheduleLabel(when)}. Find it on your profile.',
+        ),
+      );
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) setState(() => _error = userFacingError(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  bool get _hasContent =>
+      _body.text.trim().isNotEmpty || _images.isNotEmpty || _video != null;
 
   Widget _attachment(
     String title,
@@ -574,6 +637,31 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Tooltip(
+                            message: 'Schedule post',
+                            child: OutlinedButton(
+                              key: const ValueKey('post-schedule'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: authRed,
+                                side: const BorderSide(
+                                  color: Color(0xFFE8C3BF),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(52, 52),
+                              ),
+                              onPressed: busy || !_hasContent
+                                  ? null
+                                  : _schedule,
+                              child: const Icon(
+                                Icons.schedule_send_outlined,
+                                size: 22,
                               ),
                             ),
                           ),

@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/network/session_http_client.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
@@ -11,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'package:Highlanders/features/profile/widgets/profile_identity_header.dart';
+import 'package:Highlanders/features/profile/widgets/profile_header_sliver.dart';
 import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/posts/data/posts_api.dart';
@@ -31,6 +33,7 @@ import 'package:Highlanders/features/profile/screens/edit_profile_screen.dart';
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/features/chat/screens/chat_screen.dart';
 import 'package:Highlanders/app/shell.dart';
+import 'package:Highlanders/features/posts/widgets/scheduled_posts_section.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -51,7 +54,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final http.Client _client;
   late final PostPager _pager;
   final _scroll = ScrollController();
-  final _heroKey = GlobalKey();
   StreamSubscription<Map<String, dynamic>>? _postsSubscription;
   int? _postCount, _followersCount, _followingCount;
   String _section = 'posts';
@@ -219,7 +221,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text('Could not unfollow. Please try again.'),
           ),
         );
@@ -288,7 +291,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text(
               'Could not ${action.toLowerCase()} this user. Please try again.',
             ),
@@ -332,7 +336,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text('Could not follow this person. Please try again.'),
           ),
         );
@@ -748,7 +753,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text('Could not upload cover photo. Please try again.'),
           ),
         );
@@ -760,7 +766,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _profileHero(double inset) {
     final location = Session.city.trim();
     return ProfileIdentityHeader(
-      key: _heroKey,
       name: _getDisplayName(),
       subtitle: location.isNotEmpty ? location : 'Add location',
       subtitleIcon: location.isNotEmpty
@@ -864,30 +869,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       alternative: _section == 'posts'
                           ? null
                           : _sectionContent(),
-                      beforeHeader: _profileHero(inset),
-                      pinnedHeader: ListenableBuilder(
-                        listenable: _scroll,
-                        child: _profileStats(inset),
-                        builder: (context, child) {
-                          final hero = _heroKey.currentContext
-                              ?.findRenderObject();
-                          final topInset =
-                              MediaQuery.paddingOf(context).top + 48;
-                          final pinned =
-                              hero is RenderBox &&
-                              hero.hasSize &&
-                              _scroll.hasClients &&
-                              _scroll.offset >= hero.size.height - topInset;
-                          return ColoredBox(
-                            color: ProfileIdentityHeader.surface(context),
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                top: pinned ? topInset : 0,
-                              ),
-                              child: child,
-                            ),
-                          );
-                        },
+                      beforeHeaderSliver: ProfileHeaderSliver(
+                        child: ColoredBox(
+                          color: ProfileIdentityHeader.surface(context),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _profileHero(inset),
+                              _profileStats(inset),
+                            ],
+                          ),
+                        ),
                       ),
                       padding: EdgeInsets.fromLTRB(
                         inset,
@@ -895,8 +887,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         inset,
                         MediaQuery.paddingOf(context).bottom + 18,
                       ),
-                      spacing: 10,
+                      spacing: 12,
                       header: [
+                        if (_section == 'posts') const ScheduledPostsSection(),
                         if (_section != 'posts' || _pager.posts.isNotEmpty) ...[
                           Semantics(
                             header: true,

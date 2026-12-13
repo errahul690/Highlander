@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -56,7 +57,8 @@ Future<void> openAppDestination(BuildContext context, String link) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
+          tone: AppSnackBarTone.error,
           content: Text('Could not open this link. Please try again.'),
         ),
       );

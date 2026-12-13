@@ -1,3 +1,5 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -126,7 +128,8 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text('Could not open this file on your device.'),
           ),
         );
@@ -153,7 +156,8 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text('Could not play this audio file.'),
           ),
         );
@@ -198,8 +202,7 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
                         : StreamBuilder<PlayerState>(
                             stream: _audioPlayer?.playerStateStream,
                             builder: (context, snapshot) {
-                              final playing =
-                                  snapshot.data?.playing == true;
+                              final playing = snapshot.data?.playing == true;
                               return Icon(
                                 playing
                                     ? Icons.pause_rounded
@@ -220,9 +223,7 @@ class _ChatFileAttachmentState extends State<ChatFileAttachment> {
                           widget.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 3),
                         StreamBuilder<Duration>(

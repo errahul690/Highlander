@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/core/network/network_read.dart';
@@ -68,7 +69,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         : widget.initialTab > 2
         ? 2
         : widget.initialTab;
-    _friendTab = widget.title == 'Followers' ? 1 : -1;
+    _friendTab = widget.title == 'Followers' ? 1 : 0;
     _load();
   }
 
@@ -147,9 +148,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       }
     } catch (error) {
       if (mounted && version == _requestLoadVersion) {
-        setState(
-          () => _requestsError = userFacingError(error),
-        );
+        setState(() => _requestsError = userFacingError(error));
       }
     } finally {
       if (mounted && version == _requestLoadVersion) {
@@ -161,8 +160,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   void _selectTab(int index) {
     setState(() {
       _tab = index;
-      if (index == 0) _friendTab = -1;
-      if (index == 2) _loadPeople();
+      if (index != 1) _loadPeople();
     });
     if (index == 1) _loadRequests();
   }
@@ -196,7 +194,10 @@ class _FriendsScreenState extends State<FriendsScreen>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(error))),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
         );
       }
     } finally {
@@ -233,7 +234,10 @@ class _FriendsScreenState extends State<FriendsScreen>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(error))),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
         );
       }
     } finally {
@@ -255,139 +259,185 @@ class _FriendsScreenState extends State<FriendsScreen>
   int get _pendingRequestCount =>
       (_requestData?['received'] as List?)?.length ?? 0;
 
+  static const _tabIcons = [
+    Icons.people_alt_rounded,
+    Icons.mark_email_unread_rounded,
+    Icons.person_search_rounded,
+  ];
+
   Widget _tabsBar() => Container(
-    margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-    padding: const EdgeInsets.all(4),
+    margin: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+    padding: const EdgeInsets.all(5),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(15),
-      border: Border.all(color: const Color(0xFFE3E3E7)),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xFFF0ECEE)),
       boxShadow: const [
         BoxShadow(
-          color: Color(0x0C000000),
-          blurRadius: 4,
-          offset: Offset(0, 2),
+          color: Color(0x0F18132C),
+          blurRadius: 14,
+          offset: Offset(0, 4),
         ),
       ],
     ),
     child: Row(
       children: [
         for (var index = 0; index < _tabs.length; index++)
-          Expanded(
-            child: Material(
-              color: _tab == index ? authRed : Colors.transparent,
-              borderRadius: BorderRadius.circular(11),
-              child: InkWell(
-                key: ValueKey('friends-tab-${_tabs[index].toLowerCase()}'),
-                borderRadius: BorderRadius.circular(11),
-                onTap: () => _selectTab(index),
-                child: SizedBox(
-                  height: 40,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _tabs[index],
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: _tab == index ? Colors.white : clubInk,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (index == 1 && _pendingRequestCount > 0) ...[
-                        const SizedBox(width: 7),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 20),
-                          height: 20,
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _tab == index ? Colors.white : authRed,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$_pendingRequestCount',
-                            style: TextStyle(
-                              color: _tab == index ? authRed : Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: _tabButton(index)),
       ],
     ),
   );
 
-  Widget _connectionStats() => ClipRRect(
-    borderRadius: BorderRadius.circular(13),
-    child: Row(
-      children: [
-        for (var index = 0; index < 2; index++)
-          Expanded(
-            child: Material(
-              color: index == 0
-                  ? const Color(0xFFF9E9F0)
-                  : const Color(0xFFE7F1F8),
-              child: InkWell(
-                key: ValueKey('friends-relation-${_relations[index]}'),
-                onTap: () => setState(() {
-                  _friendTab = index;
-                  _loadPeople();
-                }),
-                child: SizedBox(
-                  height: 64,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        index == 0
-                            ? Icons.person_add_alt_outlined
-                            : Icons.people_outline,
-                        size: 21,
-                        color: const Color(0xFF737588),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_counts?[_relations[index]] ?? '\u2014'}',
-                            style: const TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF17182D),
-                              height: 1.15,
-                            ),
-                          ),
-                          Text(
-                            index == 0 ? 'Following' : 'Followers',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF737588),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+  Widget _tabButton(int index) {
+    final selected = _tab == index;
+    final color = selected ? Colors.white : const Color(0xFF6E6875);
+    return GestureDetector(
+      key: ValueKey('friends-tab-${_tabs[index].toLowerCase()}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectTab(index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        height: 42,
+        decoration: BoxDecoration(
+          gradient: selected
+              ? const LinearGradient(
+                  colors: [brandAccent, brandAccentDark],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                )
+              : null,
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(
+                    color: Color(0x33900F32),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
                   ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(_tabIcons[index], size: 16, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                _tabs[index],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : const Color(0xFF3A3640),
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
             ),
-          ),
+            if (index == 1 && _pendingRequestCount > 0) ...[
+              const SizedBox(width: 5),
+              Container(
+                constraints: const BoxConstraints(minWidth: 18),
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? Colors.white : brandAccent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '$_pendingRequestCount',
+                  style: TextStyle(
+                    color: selected ? brandAccent : Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _connectionStats() => Row(
+    children: [
+      for (var index = 0; index < 2; index++) ...[
+        if (index == 1) const SizedBox(width: 10),
+        Expanded(child: _statCard(index)),
       ],
-    ),
+    ],
   );
+
+  Widget _statCard(int index) {
+    final selected = _friendTab == index;
+    return Material(
+      color: selected ? brandAccentLight : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? brandAccent : const Color(0xFFF0ECEE),
+          width: selected ? 1.4 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('friends-relation-${_relations[index]}'),
+        onTap: () => setState(() {
+          _friendTab = index;
+          _loadPeople();
+        }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: selected ? brandAccent : const Color(0xFFF5F2F4),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  index == 0
+                      ? Icons.person_add_alt_1_rounded
+                      : Icons.groups_rounded,
+                  size: 19,
+                  color: selected ? Colors.white : const Color(0xFF6E6875),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${_counts?[_relations[index]] ?? '—'}',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? brandAccent : const Color(0xFF1C1B22),
+                        height: 1.1,
+                      ),
+                    ),
+                    Text(
+                      index == 0 ? 'Following' : 'Followers',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF8A8590),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _avatar(Map<String, dynamic> person, {double radius = 23}) {
     final name = '${person['full_name'] ?? 'Highlander'}';
@@ -423,37 +473,36 @@ class _FriendsScreenState extends State<FriendsScreen>
       children: [
         Text(
           name,
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            color: Color(0xFF202126),
+            color: Color(0xFF1C1B22),
             fontFamily: clubFontFamily,
-            fontSize: 16,
+            fontSize: 15,
+            height: 1.2,
             fontWeight: FontWeight.w600,
           ),
         ),
         if (subtitle.isNotEmpty) ...[
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Row(
             children: [
               Icon(
                 hasLocation ? Icons.location_on_outlined : Icons.people_outline,
-                size: 14,
-                color: hasLocation
-                    ? const Color(0xFFA50034)
-                    : const Color(0xFF757078),
+                size: 13,
+                color: hasLocation ? brandAccent : const Color(0xFF8A8590),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 3),
               Expanded(
                 child: Text(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFF757078),
+                    color: Color(0xFF8A8590),
                     fontFamily: clubFontFamily,
-                    fontSize: 13,
-                    height: 1.35,
+                    fontSize: 12.5,
+                    height: 1.3,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -490,22 +539,23 @@ class _FriendsScreenState extends State<FriendsScreen>
         : 'Follow';
     return Container(
       key: ValueKey('friend-card-$id'),
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF1EDEF)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x0B18132C),
-            blurRadius: 5,
-            offset: Offset(0, 3),
+            color: Color(0x0D18132C),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
         ],
       ),
       child: Material(
         type: MaterialType.transparency,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
           child: Row(
             children: [
               InkWell(
@@ -514,7 +564,14 @@ class _FriendsScreenState extends State<FriendsScreen>
                   await openUserProfile(context, id);
                   if (mounted) setState(_load);
                 },
-                child: _avatar(person, radius: 21),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: brandAccentLight,
+                  ),
+                  child: _avatar(person, radius: 21),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -538,28 +595,30 @@ class _FriendsScreenState extends State<FriendsScreen>
                       : () => message ? _message(person) : _follow(person),
                   style: FilledButton.styleFrom(
                     foregroundColor: following || requested
-                        ? authRed
+                        ? brandAccent
                         : Colors.white,
                     backgroundColor: following || requested
-                        ? const Color(0xFFF7E8EF)
+                        ? brandAccentLight
                         : brandAccent,
-                    minimumSize: const Size(78, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    elevation: 0,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: const StadiumBorder(),
                   ),
                   icon: Icon(
                     message
-                        ? Icons.chat_bubble_outline
+                        ? Icons.chat_bubble_outline_rounded
                         : following || requested
-                        ? Icons.check
-                        : Icons.person_add_alt_outlined,
-                    size: 13,
+                        ? Icons.check_rounded
+                        : Icons.person_add_alt_1_rounded,
+                    size: 14,
                   ),
                   label: Text(label, style: _personActionStyle),
                 ),
               ),
-              if (relationIndex == 0)
+              if (relationIndex == 0 || relationIndex == 1)
                 AppPopupMenu<String>(
                   key: ValueKey('friend-menu-$id'),
                   tooltip: 'More options for $name',
@@ -567,29 +626,63 @@ class _FriendsScreenState extends State<FriendsScreen>
                   icon: const Icon(
                     Icons.more_vert,
                     size: 20,
-                    color: brandAccent,
+                    color: Color(0xFF8A8590),
                   ),
-                  onSelected: (_) => _follow(person),
+                  onSelected: (choice) async {
+                    switch (choice) {
+                      case 'profile':
+                        await openUserProfile(context, id);
+                        if (mounted) setState(_load);
+                      case 'message':
+                        await _message(person);
+                      case 'unfollow' || 'cancel':
+                        await _follow(person);
+                    }
+                  },
                   itemBuilder: (_) => [
                     AppMenuItem<String>(
-                      value: 'unfollow',
-                      label: 'Unfollow',
-                      icon: Icons.person_remove_outlined,
-                      danger: true,
+                      value: 'profile',
+                      label: 'View profile',
+                      icon: Icons.person_outline_rounded,
                     ),
+                    if (!message &&
+                        '${person['email'] ?? ''}'.trim().isNotEmpty)
+                      AppMenuItem<String>(
+                        value: 'message',
+                        label: 'Message',
+                        icon: Icons.chat_bubble_outline_rounded,
+                      ),
+                    if (requested)
+                      AppMenuItem<String>(
+                        value: 'cancel',
+                        label: 'Cancel request',
+                        icon: Icons.close_rounded,
+                      )
+                    else if (following)
+                      AppMenuItem<String>(
+                        value: 'unfollow',
+                        label: 'Unfollow',
+                        icon: Icons.person_remove_outlined,
+                        danger: true,
+                      ),
                   ],
                 ),
               if (relationIndex == 2 && canDismiss)
                 IconButton(
                   tooltip: 'Dismiss suggestion for $name',
                   onPressed: () => setState(() => _dismissed.add(id)),
-                  constraints: const BoxConstraints(
-                    minWidth: 26,
-                    minHeight: 32,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
                   ),
-                  padding: const EdgeInsets.all(3),
-                  icon: const Icon(Icons.close, size: 16),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: Color(0xFFA19CA6),
+                  ),
                 ),
+              if (relationIndex == 2 && !canDismiss) const SizedBox(width: 8),
             ],
           ),
         ),
@@ -698,14 +791,12 @@ class _FriendsScreenState extends State<FriendsScreen>
       if (snapshot.hasError) {
         return _errorState('Could not load people.', () => setState(_load));
       }
-      final dashboard = _tab == 0 && _friendTab < 0;
-      final relation = _tab == 2 || dashboard ? 2 : _friendTab;
+      final relation = _tab == 2 ? 2 : _friendTab.clamp(0, 1);
       final people = (snapshot.data ?? [[], [], []])[relation]
           .where(
             (row) => relation != 2 || !_dismissed.contains('${row['_id']}'),
           )
           .toList();
-      final shown = dashboard ? people.take(3).toList() : people;
       final heading = relation == 0
           ? 'People You Follow'
           : relation == 1
@@ -752,20 +843,22 @@ class _FriendsScreenState extends State<FriendsScreen>
                     ),
                   ),
                 ),
-                if (dashboard && people.isNotEmpty)
-                  TextButton(
-                    onPressed: () => _selectTab(2),
-                    style: TextButton.styleFrom(
-                      foregroundColor: brandAccent,
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                if (people.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
                     ),
-                    child: const Text(
-                      'View All \u2192',
-                      style: TextStyle(
+                    decoration: BoxDecoration(
+                      color: brandAccentLight,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${people.length}',
+                      style: const TextStyle(
+                        color: brandAccent,
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -774,21 +867,34 @@ class _FriendsScreenState extends State<FriendsScreen>
             const SizedBox(height: 12),
             if (people.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 36),
-                child: Center(
-                  child: Text(
-                    relation == 0
-                        ? 'Follow fellow Highlanders from Suggestions.'
-                        : relation == 1
-                        ? 'Your followers will appear here.'
-                        : 'No suggestions right now.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: authMuted, fontSize: 13),
-                  ),
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Column(
+                  children: [
+                    Text(
+                      relation == 0
+                          ? 'You are not following anyone yet.'
+                          : relation == 1
+                          ? 'Your followers will appear here.'
+                          : 'No suggestions right now.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: authMuted, fontSize: 13),
+                    ),
+                    if (relation != 2) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () => _selectTab(2),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: brandAccent,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.person_search_rounded, size: 16),
+                        label: const Text('Find people'),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            for (final person in shown)
-              _person(person, relation, canDismiss: !dashboard),
+            for (final person in people) _person(person, relation),
           ],
         ),
       );

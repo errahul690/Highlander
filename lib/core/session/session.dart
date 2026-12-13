@@ -8,7 +8,11 @@ import 'package:Highlanders/features/auth/data/otp_api.dart';
 import 'package:Highlanders/core/notifications/push_alerts.dart';
 
 class Session {
-  static const _storage = FlutterSecureStorage();
+  static const _storage = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
   static const _storageKey = 'highlanders.session.v1';
   static String userId = '';
   static String token = '';
@@ -158,6 +162,12 @@ class Session {
         return false;
       }
       _applyProfile(profile);
+      // Migrate existing iOS sessions to background-readable Keychain storage.
+      try {
+        await _storage.write(key: _storageKey, value: saved);
+      } catch (_) {
+        // A transient storage failure must not invalidate the restored login.
+      }
       if (data['profilePhoto'] is String) {
         profilePhoto = data['profilePhoto'] as String;
       }

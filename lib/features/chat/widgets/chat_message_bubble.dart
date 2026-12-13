@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,74 +15,97 @@ class ChatMessageBubble extends StatelessWidget {
     this.deleted = false,
     this.leading,
     this.author,
+    this.onAuthorTap,
     this.time = '',
     this.status,
     this.starred = false,
     this.edited = false,
     this.searchQuery = '',
+    this.mediaWidth,
   });
+
+  /// Set when [leading] is a photo or album of this width: the photo then
+  /// fills the bubble edge to edge, like WhatsApp.
+  final double? mediaWidth;
 
   final bool own;
   final bool starred, edited, deleted;
   final String text, time;
   final String searchQuery;
   final String? author;
+
+  /// Opens the sender's info when their name is tapped (group chats).
+  final VoidCallback? onAuthorTap;
   final Widget? leading, status;
 
   @override
   Widget build(BuildContext context) {
     final deliveryStatus = deleted ? null : status;
-    final receipt = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 16,
-          height: 14,
-          child: Visibility(
-            visible: starred,
-            maintainSize: true,
-            maintainAnimation: true,
-            maintainState: true,
-            child: const Icon(
-              Icons.star_rounded,
-              size: 12,
-              color: Color(0xFFAD852D),
-              semanticLabel: 'Starred',
+    Widget receiptFor({bool onPhoto = false}) {
+      final color = onPhoto ? Colors.white : const Color(0xFF83808A);
+      final shadows = onPhoto
+          ? const [Shadow(color: Color(0x99000000), blurRadius: 3)]
+          : null;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 16,
+            height: 14,
+            child: Visibility(
+              visible: starred,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: const Icon(
+                Icons.star_rounded,
+                size: 12,
+                color: Color(0xFFAD852D),
+                semanticLabel: 'Starred',
+              ),
             ),
           ),
-        ),
-        if (edited)
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: Text(
-              'edited',
-              style: TextStyle(fontSize: 11, color: Color(0xFF83808A)),
+          if (edited)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text(
+                'edited',
+                style: TextStyle(fontSize: 11, color: color, shadows: shadows),
+              ),
             ),
-          ),
-        if (time.isNotEmpty)
-          Text(
-            time,
-            style: const TextStyle(
-              fontFamily: clubFontFamily,
-              fontSize: 11,
-              height: 1.2,
-              color: Color(0xFF83808A),
+          if (time.isNotEmpty)
+            Text(
+              time,
+              style: TextStyle(
+                fontFamily: clubFontFamily,
+                fontSize: 11,
+                height: 1.2,
+                color: color,
+                shadows: shadows,
+              ),
             ),
-          ),
-        if (deliveryStatus != null) ...[
-          const SizedBox(width: 3),
-          deliveryStatus,
+          if (deliveryStatus != null) ...[
+            const SizedBox(width: 3),
+            deliveryStatus,
+          ],
         ],
-      ],
-    );
+      );
+    }
+
+    final receipt = receiptFor();
+    final media = mediaWidth != null && !deleted && leading != null;
+    final hasReceipt = time.isNotEmpty || deliveryStatus != null;
+    final maxWidth = MediaQuery.sizeOf(context).width * .8;
     return Align(
       alignment: own ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * .8,
+          maxWidth: media ? math.min(maxWidth, mediaWidth! + 6) : maxWidth,
         ),
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: deleted
+        padding: media
+            ? const EdgeInsets.all(3)
+            : deleted
             ? const EdgeInsets.fromLTRB(10, 7, 10, 5)
             : const EdgeInsets.fromLTRB(10, 8, 10, 6),
         decoration: BoxDecoration(
@@ -119,58 +144,108 @@ class ChatMessageBubble extends StatelessWidget {
             children: [
               if (author != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    author!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.2,
-                      fontWeight: FontWeight.w600,
-                      color: authRed,
+                  padding: media
+                      ? const EdgeInsets.fromLTRB(7, 3, 7, 4)
+                      : const EdgeInsets.only(bottom: 3),
+                  child: GestureDetector(
+                    key: const ValueKey('chat-message-author'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onAuthorTap,
+                    child: Semantics(
+                      button: onAuthorTap != null,
+                      hint: onAuthorTap == null ? null : 'View profile',
+                      child: Text(
+                        author!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                          color: authRed,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              if (!deleted && leading != null) leading!,
-              if (text.isNotEmpty)
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: 8,
-                  runSpacing: 2,
+              if (media && text.isEmpty && hasReceipt)
+                Stack(
                   children: [
-                    deleted
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.block_flipped,
-                                size: 16,
-                                color: Color(0xFF8A8790),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                text,
-                                style: const TextStyle(
-                                  fontFamily: clubFontFamily,
-                                  fontSize: 14,
-                                  height: 1.25,
-                                  fontStyle: FontStyle.italic,
-                                  color: Color(0xFF77747C),
-                                ),
-                              ),
-                            ],
-                          )
-                        : _messageText(),
-                    if (time.isNotEmpty || deliveryStatus != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 1),
-                        child: receipt,
-                      ),
+                    leading!,
+                    // WhatsApp style: white time and ticks right on the photo,
+                    // no background; a faint text shadow keeps them legible.
+                    Positioned(
+                      right: 7,
+                      bottom: 5,
+                      child: IgnorePointer(child: receiptFor(onPhoto: true)),
+                    ),
                   ],
                 )
-              else if (time.isNotEmpty || deliveryStatus != null)
+              else if (!deleted && leading != null)
+                leading!,
+              // Photo caption: text on the left, time pinned to the bottom
+              // right corner under the photo, like WhatsApp.
+              if (text.isNotEmpty && media)
+                Padding(
+                  key: const ValueKey('media-caption'),
+                  padding: const EdgeInsets.fromLTRB(7, 5, 7, 3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(child: _messageText()),
+                      if (hasReceipt) ...[
+                        const SizedBox(width: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 1),
+                          child: receipt,
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              else if (text.isNotEmpty)
+                Padding(
+                  padding: media
+                      ? const EdgeInsets.fromLTRB(7, 5, 7, 3)
+                      : EdgeInsets.zero,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      deleted
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.block_flipped,
+                                  size: 16,
+                                  color: Color(0xFF8A8790),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  text,
+                                  style: const TextStyle(
+                                    fontFamily: clubFontFamily,
+                                    fontSize: 14,
+                                    height: 1.25,
+                                    fontStyle: FontStyle.italic,
+                                    color: Color(0xFF77747C),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : _messageText(),
+                      if (time.isNotEmpty || deliveryStatus != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 1),
+                          child: receipt,
+                        ),
+                    ],
+                  ),
+                )
+              else if (!media && hasReceipt)
                 Align(
                   alignment: Alignment.centerRight,
                   widthFactor: 1,
@@ -209,9 +284,9 @@ class ChatMessageBubble extends StatelessWidget {
             ),
             recognizer: TapGestureRecognizer()
               ..onTap = () => launchUrl(
-                    Uri.parse(link),
-                    mode: LaunchMode.externalApplication,
-                  ),
+                Uri.parse(link),
+                mode: LaunchMode.externalApplication,
+              ),
           ),
         );
         end = match.end;

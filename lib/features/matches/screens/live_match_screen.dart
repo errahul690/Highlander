@@ -25,36 +25,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   bool _failed = false;
   bool _loading = true;
   bool _homeLineup = true;
-  bool get _usingSample =>
-      widget.fixture.details.homeLineup.isEmpty &&
-      widget.fixture.details.awayLineup.isEmpty;
-
-  Fixture get fixture {
-    final source = widget.fixture;
-    if (!_usingSample) return source;
-    final league = _leagueOf(source);
-    return Fixture(
-      home: source.home,
-      away: source.away,
-      date: source.date,
-      time: source.time,
-      venue: source.venue.trim().isEmpty
-          ? 'Indira Gandhi Athletic Stadium, Guwahati'
-          : source.venue,
-      round: source.round,
-      matchweek: source.matchweek,
-      section: source.section,
-      heading: league == 'Matchday' ? 'Indian Super League' : league,
-      homeLogo: source.homeLogo,
-      awayLogo: source.awayLogo,
-      homeLogoBackground: source.homeLogoBackground,
-      awayLogoBackground: source.awayLogoBackground,
-      details: _sampleDetails(source.details.broadcast),
-      liveUrl: source.liveUrl,
-      matchStatus: source.matchStatus,
-      journeyStage: source.journeyStage,
-    );
-  }
+  Fixture get fixture => widget.fixture;
 
   @override
   void initState() {
@@ -134,6 +105,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       ),
       body: ListView(
         key: const PageStorageKey('watch-live-scroll'),
+        // ClubScaffold already reserves the space above the scrolling content.
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -214,68 +187,6 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         lower.contains(home) &&
         lower.contains(away);
     return isFixtureTitle ? 'Matchday' : heading;
-  }
-
-  MatchDetails _sampleDetails(String broadcast) {
-    MatchLineupPlayer player(
-      String name,
-      String number,
-      String position, {
-      bool captain = false,
-    }) => MatchLineupPlayer(
-      name: name,
-      number: number,
-      position: position,
-      captain: captain,
-    );
-    return MatchDetails(
-      lineupStatus: 'confirmed',
-      broadcast: broadcast.trim().isEmpty ? 'Sports18 · JioCinema' : broadcast,
-      homeFormation: '4-2-3-1',
-      awayFormation: '4-3-3',
-      homeCoach: 'Juan Pedro Benali',
-      awayCoach: 'Khalid Jamil',
-      homeCaptain: 'Richard Osei',
-      awayCaptain: 'Parthib Gogoi',
-      homeLineup: [
-        player('Subhasish Roy', '1', 'GK'),
-        player('Richard Osei', '4', 'DF', captain: true),
-        player('Aminou Bouba', '5', 'DF'),
-        player('Lalchungnunga', '6', 'DF'),
-        player('Gursimrat Gill', '3', 'DF'),
-        player('Mohammed Ali', '8', 'MF'),
-        player('Muthu Irulandi', '14', 'MF'),
-        player('Jithin MS', '10', 'MF'),
-        player('Alberto Noguera', '21', 'MF'),
-        player('Wilmar Jordan', '9', 'FW'),
-        player('Parthib Gogoi', '11', 'FW'),
-      ],
-      homeBench: [
-        player('Dipesh Chauhan', '13', 'GK'),
-        player('Phalguni Singh', '2', 'DF'),
-        player('Bekey Oram', '17', 'MF'),
-        player('Thomás Mosquera', '19', 'FW'),
-      ],
-      awayLineup: [
-        player('Nora Fernandes', '1', 'GK'),
-        player('Nongdamba Naorem', '2', 'DF'),
-        player('Meldon Dsouza', '4', 'DF'),
-        player('Sebastian Thangmuansang', '5', 'DF'),
-        player('Joe Zoherliana', '3', 'DF'),
-        player('Lalrinzuala', '8', 'MF'),
-        player('Lalthankhuma', '6', 'MF'),
-        player('David Lalhlansanga', '10', 'MF', captain: true),
-        player('Ramhlunchhunga', '7', 'FW'),
-        player('Lalrinzuala Lalbiaknia', '11', 'FW'),
-        player('Gibson Jewson', '9', 'FW'),
-      ],
-      awayBench: [
-        player('Lalthuammawia', '21', 'GK'),
-        player('Lalchhuanmawia', '15', 'DF'),
-        player('Jeremy Laldinpuia', '18', 'MF'),
-        player('Lalremsanga', '20', 'FW'),
-      ],
-    );
   }
 
   String get _when {
@@ -417,17 +328,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                 ),
               ),
             ),
-            if (_usingSample)
-              const Text(
-                'Sample',
-                style: TextStyle(
-                  fontFamily: clubFontFamily,
-                  color: Color(0xFF9AA3B2),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              )
-            else if (status.isNotEmpty)
+            if (status.isNotEmpty)
               Text(
                 status,
                 style: const TextStyle(

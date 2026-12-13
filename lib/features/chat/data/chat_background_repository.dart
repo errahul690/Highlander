@@ -61,11 +61,13 @@ class ChatBackgroundRepository extends ChangeNotifier {
       }
       final image = await _client
           .get(
-            Uri.parse(base).resolve(path).replace(
-              queryParameters: {
-                'v': DateTime.now().microsecondsSinceEpoch.toString(),
-              },
-            ),
+            Uri.parse(base)
+                .resolve(path)
+                .replace(
+                  queryParameters: {
+                    'v': DateTime.now().microsecondsSinceEpoch.toString(),
+                  },
+                ),
             headers: const {'Cache-Control': 'no-cache'},
           )
           .timeout(const Duration(seconds: 20));

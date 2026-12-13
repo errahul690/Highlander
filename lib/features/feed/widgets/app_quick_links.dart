@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 
 import 'dart:async';
@@ -162,7 +163,8 @@ class _AppQuickLinksState extends State<AppQuickLinks>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text('Could not open this link. Please try again.'),
           ),
         );
@@ -175,7 +177,7 @@ class _AppQuickLinksState extends State<AppQuickLinks>
     builder: (context, constraints) => SingleChildScrollView(
       key: const ValueKey('app-quick-links-scroll'),
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: (constraints.maxWidth - 8).clamp(0, double.infinity),

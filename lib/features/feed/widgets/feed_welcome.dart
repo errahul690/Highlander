@@ -27,6 +27,10 @@ class FeedWelcome extends StatefulWidget {
   final bool enabled;
   final Widget Function(Widget greetingSlot) builder;
 
+  /// Becomes true once the welcome greeting has played and moved into the
+  /// header, so things that wait for the feed (like its tour) can start.
+  static final introFinished = ValueNotifier<bool>(false);
+
   @override
   State<FeedWelcome> createState() => _FeedWelcomeState();
 }
@@ -81,6 +85,11 @@ class _FeedWelcomeState extends State<FeedWelcome>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _animation.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        FeedWelcome.introFinished.value = true;
+      }
+    });
     Session.profileChanges.addListener(_update);
     _clock = Timer.periodic(const Duration(minutes: 1), (_) => _update());
     if (_diagnostics) {

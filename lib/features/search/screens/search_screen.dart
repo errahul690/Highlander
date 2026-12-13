@@ -1,4 +1,6 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -148,7 +150,10 @@ class _SearchScreenState extends State<SearchScreen>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(error))),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
         );
       }
     } finally {
@@ -167,7 +172,10 @@ class _SearchScreenState extends State<SearchScreen>
       } catch (error) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(userFacingError(error))),
+            AppSnackBar(
+              tone: AppSnackBarTone.error,
+              content: Text(userFacingError(error)),
+            ),
           );
         }
       } finally {

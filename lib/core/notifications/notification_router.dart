@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/features/community/screens/group_invitation_screen.dart';
 
 import 'dart:convert';
@@ -83,7 +84,8 @@ class NotificationRouter {
       } catch (_) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            AppSnackBar(
+              tone: AppSnackBarTone.info,
               content: Text('This group request is no longer available.'),
             ),
           );

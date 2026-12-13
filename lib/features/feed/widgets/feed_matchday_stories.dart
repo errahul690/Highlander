@@ -7,6 +7,7 @@ import 'package:Highlanders/features/feed/widgets/feed_match_feature.dart'
     show MatchStoryThumbnail;
 import 'package:Highlanders/features/matches/screens/match_detail_screen.dart';
 import 'package:Highlanders/features/matches/screens/match_preview_screen.dart';
+import 'package:Highlanders/features/matches/screens/live_match_screen.dart';
 import 'package:Highlanders/features/matches/utils/feed_match_schedule.dart';
 import 'package:Highlanders/features/matches/utils/match_competition.dart';
 import 'package:Highlanders/features/matches/widgets/hero_latest_result_card.dart'
@@ -79,11 +80,17 @@ class _FeedMatchdayStoriesState extends State<FeedMatchdayStories> {
       if (stories.isEmpty) return const SizedBox.shrink();
 
       final current = _active.clamp(0, stories.length - 1);
+      final matchdays = <String>{};
       final timeline =
           [
             for (final (index, story) in stories.indexed) ...[
               _TimelineEntry(story.date, story, index),
-              if (story.report) _TimelineEntry(story.kickoffDate, story, null),
+              if ((story.report ||
+                      story.kickoffDate == indiaDate(DateTime.now())) &&
+                  matchdays.add(
+                    '${story.fixture.id}|${story.fixture.home}|${story.fixture.away}|${story.fixture.date}|${story.fixture.time}',
+                  ))
+                _TimelineEntry(story.kickoffDate, story, null),
             ],
           ]..sort((a, b) {
             final order = b.date.compareTo(a.date);
@@ -94,7 +101,7 @@ class _FeedMatchdayStoriesState extends State<FeedMatchdayStories> {
       final competition = matchCompetition(stories.first.fixture);
       return Container(
         key: const ValueKey('feed-matchday-stories'),
-        margin: const EdgeInsets.fromLTRB(8, 0, 8, 14),
+        margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.only(top: 20, bottom: 10),
         decoration: BoxDecoration(
           color: _sectionSurface,
@@ -524,7 +531,10 @@ class _FeedMatchdayStoriesState extends State<FeedMatchdayStories> {
   String _resultText(Fixture fixture) => _result(fixture).$1;
 
   Widget _matchdayTile(_TimelineEntry entry) {
-    final (result, color) = _result(entry.story.fixture);
+    final fixture = entry.story.fixture;
+    final (result, color) = _result(fixture);
+    final live =
+        selectFeedMatch([fixture], DateTime.now(), liveOnly: true) != null;
     return Container(
       key: const ValueKey('matchday-timeline-result-card'),
       decoration: BoxDecoration(
@@ -553,24 +563,60 @@ class _FeedMatchdayStoriesState extends State<FeedMatchdayStories> {
               fontWeight: FontWeight.w800,
             ),
           ),
-          if (result.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: .14),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                result,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+          const SizedBox(height: 5),
+          SizedBox(
+            height: 32,
+            child: Center(
+              child: live && fixture.liveUrl.trim().isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => LiveMatchScreen(fixture: fixture),
+                          ),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFA50034),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          minimumSize: const Size(0, 32),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: const BorderSide(color: Color(0xFFCC3D67)),
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        icon: const _LivePlayIcon(),
+                        label: const Text('Watch Live', maxLines: 1),
+                      ),
+                    )
+                  : result.isNotEmpty
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: .14),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        result,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    )
+                  : null,
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -792,6 +838,51 @@ class _FeedMatchdayStoriesState extends State<FeedMatchdayStories> {
       builder: (_) => story.report
           ? MatchDetailScreen(fixture: story.fixture, showReport: true)
           : MatchPreviewScreen(fixture: story.fixture, allowSample: false),
+    ),
+  );
+}
+
+class _LivePlayIcon extends StatefulWidget {
+  const _LivePlayIcon();
+
+  @override
+  State<_LivePlayIcon> createState() => _LivePlayIconState();
+}
+
+class _LivePlayIconState extends State<_LivePlayIcon>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+    value: 1,
+  );
+  late final _curve = CurvedAnimation(parent: _pulse, curve: Curves.easeInOut);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 1;
+    } else {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _curve,
+    child: const Icon(Icons.play_arrow_rounded, size: 16),
+    builder: (context, child) => Transform.scale(
+      scale: .9 + .2 * _curve.value,
+      child: Opacity(opacity: .65 + .35 * _curve.value, child: child),
     ),
   );
 }

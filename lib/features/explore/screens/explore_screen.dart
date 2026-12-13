@@ -1,4 +1,6 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
+import 'package:Highlanders/shared/widgets/logout_button.dart';
 
 import 'dart:async';
 
@@ -237,7 +239,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (!context.mounted) return;
       setState(() => _deleting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
+          tone: AppSnackBarTone.error,
           content: Text(
             error is ApiRequestException
                 ? error.toString()
@@ -270,7 +273,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(content: Text('Account deleted successfully')),
+        AppSnackBar(content: Text('Account deleted successfully')),
       );
   }
 
@@ -291,7 +294,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not log out. Please try again.')),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text('Could not log out. Please try again.'),
+          ),
         );
       }
     } finally {
@@ -300,6 +306,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
       }
     }
   }
+
+  Widget _logoutButton() => LogoutButton(
+    key: const ValueKey('explore-logout-button'),
+    label: _text('logoutLabel'),
+    busy: _logoutBusy,
+    enabled: !_deleting,
+    accent: _tone('logoutText', authRed),
+    tint: _tone('logout', const Color(0xFFFBECEC)),
+    onTap: _logout,
+  );
 
   Widget _icon(
     Map<String, dynamic> item, {
@@ -585,30 +601,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 if (_config['showLogout'] != false)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
-                    child: FilledButton.icon(
-                      key: const ValueKey('explore-logout-button'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _tone(
-                          'logout',
-                          const Color(0xFFFBECEC),
-                        ),
-                        foregroundColor: _tone('logoutText', authRed),
-                        elevation: 0,
-                        minimumSize: Size.fromHeight(46),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: _logoutBusy || _deleting ? null : _logout,
-                      icon: Icon(Icons.logout_rounded, size: 22),
-                      label: Text(
-                        _logoutBusy ? 'Logging out…' : _text('logoutLabel'),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                    ),
+                    child: _logoutButton(),
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 2, 18, 12),

@@ -106,8 +106,12 @@ extension _ChatActions on _ChatScreenState {
 
   void _actionError(Object error) {
     if (mounted)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppSnackBar(
+          tone: AppSnackBarTone.error,
+          content: Text(userFacingError(error)),
+        ),
+      );
   }
 
   Future<dynamic> _messageAction(
@@ -233,31 +237,17 @@ extension _ChatActions on _ChatScreenState {
     final everyone =
         _selectedMessages.isNotEmpty &&
         _selectedMessages.every((row) => _canChangeMessage(row));
-    final mode = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          'Delete ${_selectedIds.length == 1 ? 'message' : 'messages'}?',
-        ),
-        content: const Text(
-          'Delete for everyone is available for 15 minutes after sending. Delete for me only removes messages from your own chat.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'me'),
-            child: const Text('Delete for me'),
-          ),
-          if (everyone)
-            TextButton(
-              onPressed: () => Navigator.pop(context, 'everyone'),
-              child: const Text('Delete for everyone'),
-            ),
-        ],
-      ),
+    final mode = await showChatDeleteDialog(
+      context,
+      count: _selectedIds.length,
+      canDeleteForEveryone: everyone,
+      limit: everyone
+          ? ChatDeleteLimit.none
+          : _selectedMessages.any((row) => row['senderEmail'] != Session.email)
+          ? ChatDeleteLimit.othersMessages
+          : _selectedMessages.any((row) => row['deletedAt'] != null)
+          ? ChatDeleteLimit.none
+          : ChatDeleteLimit.expired,
     );
     if (mode != null && mounted)
       await _changeMessages('delete', {'mode': mode});
@@ -273,73 +263,24 @@ extension _ChatActions on _ChatScreenState {
   }
 
   Future<void> _messageInfo() async {
+    final ids = _selectedIds.toList();
     _update(() => _actionBusy = true);
     try {
-      final data = await _messageAction('info');
+      final data = await _messageAction('info', ids: ids);
       if (!mounted || data is! Map) return;
-      String timestamp(dynamic value) {
-        final date = DateTime.tryParse('$value')?.toLocal();
-        if (date == null) return '';
-        return '${date.day}/${date.month}/${date.year} ${TimeOfDay.fromDateTime(date).format(context)}';
-      }
-
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
+        isScrollControlled: true,
         useSafeArea: true,
-        builder: (_) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(
-                title: Text(
-                  'Message info',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.check),
-                title: const Text('Sent'),
-                subtitle: Text(timestamp(data['sentAt'])),
-              ),
-              if (data['direct'] == true) ...[
-                ListTile(
-                  leading: const Icon(Icons.done_all),
-                  title: const Text('Delivered'),
-                  subtitle: Text(
-                    data['delivered'] == true
-                        ? timestamp(data['deliveredAt']).isEmpty
-                              ? 'Delivered'
-                              : timestamp(data['deliveredAt'])
-                        : 'Not delivered yet',
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.done_all, color: Color(0xFF168BD2)),
-                  title: const Text('Read'),
-                  subtitle: Text(
-                    data['read'] == true
-                        ? timestamp(data['readAt']).isEmpty
-                              ? 'Read'
-                              : timestamp(data['readAt'])
-                        : 'Not read yet',
-                  ),
-                ),
-              ] else
-                const ListTile(
-                  subtitle: Text(
-                    'Individual read receipts are unavailable for this group.',
-                  ),
-                ),
-              if (data['expiresAt'] != null)
-                ListTile(
-                  leading: const Icon(Icons.timer_outlined),
-                  title: const Text('Disappears'),
-                  subtitle: Text(timestamp(data['expiresAt'])),
-                ),
-            ],
-          ),
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        builder: (_) => MessageInfoSheet(
+          data: Map<String, dynamic>.from(data),
+          load: () => _messageAction('info', ids: ids),
+          socket: _socket,
         ),
       );
     } catch (error) {
@@ -422,70 +363,147 @@ extension _ChatActions on _ChatScreenState {
         rows.isNotEmpty && rows.every((row) => row['deletedAt'] == null);
     final allStarred = rows.every((row) => row['starred'] == true);
     final canEdit = single != null && _canChangeMessage(single, edit: true);
+    final canCopy =
+        available && rows.any((row) => '${row['content'] ?? ''}'.isNotEmpty);
+    Widget action({
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback onPressed,
+      Key? key,
+    }) => IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: _actionBusy ? null : onPressed,
+      icon: Icon(icon, size: 24),
+      color: Colors.white,
+      disabledColor: Colors.white54,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(44, 44),
+        highlightColor: Colors.white24,
+      ),
+    );
+    final height = const ClubHeader(title: '').preferredSize.height;
+    // The maroon backdrop is its own box around the AppBar, so it always
+    // paints behind the white icons (the chat body scrolls behind the bar).
+    return PreferredSize(
+      preferredSize: Size.fromHeight(height),
+      child: DecoratedBox(
+        key: const ValueKey('selection-bar'),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [authRed, Color(0xFF5E0B22)],
+          ),
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: _selectionAppBar(
+          height,
+          rows,
+          single,
+          available,
+          allStarred,
+          canEdit,
+          canCopy,
+          action,
+        ),
+      ),
+    );
+  }
+
+  AppBar _selectionAppBar(
+    double height,
+    List<Map<String, dynamic>> rows,
+    Map<String, dynamic>? single,
+    bool available,
+    bool allStarred,
+    bool canEdit,
+    bool canCopy,
+    Widget Function({
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback onPressed,
+      Key? key,
+    })
+    action,
+  ) {
     return AppBar(
-      toolbarHeight: const ClubHeader(title: '').preferredSize.height,
-      backgroundColor: const Color(0xFFF8F7F9),
-      foregroundColor: const Color(0xFF242832),
+      toolbarHeight: height,
+      backgroundColor: Colors.transparent,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
       elevation: 0,
+      scrolledUnderElevation: 0,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       automaticallyImplyLeading: false,
       centerTitle: false,
-      titleSpacing: 0,
-      leading: IconButton(
+      titleSpacing: 4,
+      leading: action(
+        key: const ValueKey('selection-cancel'),
         tooltip: 'Cancel selection',
-        icon: const Icon(Icons.arrow_back),
-        onPressed: _actionBusy
-            ? null
-            : () => _update(() => _selectedIds.clear()),
+        icon: Icons.close_rounded,
+        onPressed: () => _update(() => _selectedIds.clear()),
       ),
-      title: Text(
-        '${_selectedIds.length}',
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${_selectedIds.length}',
+            style: const TextStyle(
+              fontSize: 22,
+              height: 1.1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Text(
+            'selected',
+            style: TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+        ],
       ),
       actions: [
         if (_canSend && single != null && available)
-          IconButton(
+          action(
+            key: const ValueKey('selection-reply'),
             tooltip: 'Reply',
-            icon: const Icon(Icons.reply_rounded),
-            onPressed: _actionBusy
-                ? null
-                : () {
-                    _update(() => _selectedIds.clear());
-                    _beginReply(single);
-                  },
+            icon: Icons.reply_rounded,
+            onPressed: () {
+              _update(() => _selectedIds.clear());
+              _beginReply(single);
+            },
           ),
         if (available)
-          IconButton(
-            tooltip: canEdit
-                ? 'Edit'
-                : allStarred
-                ? 'Unstar'
-                : 'Star',
-            icon: Icon(
-              canEdit
-                  ? Icons.edit_outlined
-                  : allStarred
-                  ? Icons.star
-                  : Icons.star_border_rounded,
-            ),
-            onPressed: _actionBusy
-                ? null
-                : () => canEdit
-                      ? _editMessage(single)
-                      : _changeMessages('star', {'enabled': !allStarred}),
+          action(
+            key: const ValueKey('selection-star'),
+            tooltip: allStarred ? 'Unstar' : 'Star',
+            icon: allStarred ? Icons.star_rounded : Icons.star_outline_rounded,
+            onPressed: () => _changeMessages('star', {'enabled': !allStarred}),
           ),
-        IconButton(
+        action(
+          key: const ValueKey('selection-delete'),
           tooltip: 'Delete',
-          icon: const Icon(Icons.delete_outline_rounded),
-          onPressed: _actionBusy ? null : _deleteSelected,
+          icon: Icons.delete_outline_rounded,
+          onPressed: _deleteSelected,
         ),
         if (available)
-          IconButton(
+          action(
+            key: const ValueKey('selection-forward'),
             tooltip: 'Forward',
-            icon: const Icon(Icons.forward_rounded),
-            onPressed: _actionBusy ? null : _forwardSelected,
+            icon: Icons.shortcut_rounded,
+            onPressed: _forwardSelected,
           ),
         AppPopupMenu<String>(
-          tooltip: 'Message actions',
+          tooltip: 'More actions',
+          icon: const Icon(Icons.more_vert, color: Colors.white),
           enabled: !_actionBusy,
           onSelected: (value) async {
             if (value == 'copy') {
@@ -500,7 +518,7 @@ extension _ChatActions on _ChatScreenState {
               if (mounted) {
                 _update(() => _selectedIds.clear());
                 ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Copied')));
+                    .showSnackBar(AppSnackBar(content: Text('Copied')));
               }
             } else if (value == 'info') {
               await _messageInfo();
@@ -519,17 +537,10 @@ extension _ChatActions on _ChatScreenState {
             }
           },
           itemBuilder: (_) => [
+            if (canEdit) _menuItem('edit', 'Edit', Icons.edit_outlined),
+            if (canCopy) _menuItem('copy', 'Copy', Icons.copy_rounded),
             if (single != null && single['senderEmail'] == Session.email)
               _menuItem('info', 'Info', Icons.info_outline),
-            if (canEdit)
-              _menuItem(
-                'star',
-                allStarred ? 'Unstar' : 'Star',
-                allStarred ? Icons.star : Icons.star_outline_rounded,
-              ),
-            if (rows.any((row) => '${row['content'] ?? ''}'.isNotEmpty) &&
-                available)
-              _menuItem('copy', 'Copy', Icons.copy_outlined),
             if (single != null && available && _canSend)
               _menuItem(
                 'pin',
@@ -554,10 +565,20 @@ extension _ChatActions on _ChatScreenState {
       _menuItem('disappear', 'Disappearing messages', Icons.timer_outlined),
     _menuItem('theme', 'Chat theme', Icons.palette_outlined),
     _menuItem('translate', 'Translation options', Icons.translate),
+    if (_canSend)
+      _menuItem('schedule', 'Schedule message', Icons.schedule_send_outlined),
   ];
 
   void _chatMenuAction(String value) {
-    if (value == 'search') {
+    if (value == 'schedule') {
+      if (_text.text.trim().isEmpty) {
+        // Nothing typed yet: put the cursor in the box and explain.
+        _textFocus.requestFocus();
+        _scheduleSnack('Type your message, then choose Schedule message.');
+      } else {
+        unawaited(_scheduleDraft());
+      }
+    } else if (value == 'search') {
       _startChatSearch();
     } else if (['media', 'starred'].contains(value)) {
       unawaited(_browseChat(value));

@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -29,7 +30,8 @@ Future<void> openLegalDocument(
   }
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AppSnackBar(
+        tone: AppSnackBarTone.error,
         content: Text('Could not open ${document.title}. Please try again.'),
       ),
     );

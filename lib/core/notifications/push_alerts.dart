@@ -4,12 +4,13 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:Highlanders/core/notifications/notification_router.dart';
+import 'package:Highlanders/core/notifications/chat_notifications.dart';
 import 'package:Highlanders/core/notifications/push_registration_retry.dart';
 import 'package:Highlanders/features/auth/data/otp_api.dart';
 import 'package:Highlanders/core/session/session.dart';
@@ -18,9 +19,20 @@ const messageChannelId = 'highlanders_messages';
 
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundMessage(RemoteMessage message) async {
+  PushAlerts._log('message_received', 'background');
   try {
     await Firebase.initializeApp();
-  } catch (_) {}
+    await ChatNotifications.receive(
+      ChatNotifications.decode(message.data['payload'] as String?),
+      message.notification?.title ??
+          '${message.data['title'] ?? 'Highlanders'}',
+      message.notification?.body ?? '${message.data['body'] ?? ''}',
+      foreground: false,
+      nativeAlert: message.notification != null,
+    );
+  } catch (error) {
+    PushAlerts._log('background_receive', PushAlerts._errorCode(error));
+  }
 }
 
 class PushAlerts {
@@ -101,7 +113,7 @@ class PushAlerts {
           ? await messaging.getNotificationSettings()
           : await messaging.requestPermission();
       if (Platform.isIOS &&
-          permission.authorizationStatus == AuthorizationStatus.notDetermined) {
+          permission.authorizationStatus != AuthorizationStatus.denied) {
         permission = await messaging.requestPermission();
       }
       _log(stage, permission.authorizationStatus.name);
@@ -117,9 +129,11 @@ class PushAlerts {
       stage = 'messaging_setup';
       await messaging.setAutoInitEnabled(true);
       await messaging.setForegroundNotificationPresentationOptions(
-        alert: true,
-        badge: true,
-        sound: true,
+        // ChatNotifications handles foreground alerts, actions and visible-chat
+        // suppression on both platforms. Native presentation would duplicate it.
+        alert: false,
+        badge: false,
+        sound: false,
       );
       await FlutterLocalNotificationsPlugin()
           .resolvePlatformSpecificImplementation<
@@ -237,26 +251,15 @@ class PushAlerts {
   }
 
   static Future<void> _foregroundMessage(RemoteMessage message) async {
-    // iOS presents foreground notifications through Firebase's native delegate.
-    if (!_enabled || !Platform.isAndroid || Session.token.isEmpty) return;
-    final notification = message.notification;
-    if (notification == null) return;
-    await FlutterLocalNotificationsPlugin().show(
-      id:
-          (message.messageId ?? DateTime.now().toIso8601String()).hashCode &
-          0x7fffffff,
-      title: notification.title ?? 'NEUFC',
-      body: notification.body ?? '',
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          messageChannelId,
-          'Messages',
-          importance: Importance.high,
-          priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
-        ),
-      ),
-      payload: message.data['payload'] as String?,
+    if (!_enabled || Session.token.isEmpty) return;
+    _log('message_received', 'foreground');
+    await ChatNotifications.receive(
+      ChatNotifications.decode(message.data['payload'] as String?),
+      message.notification?.title ??
+          '${message.data['title'] ?? 'Highlanders'}',
+      message.notification?.body ?? '${message.data['body'] ?? ''}',
+      foreground:
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
   }
 
@@ -291,6 +294,7 @@ class PushAlerts {
     _registeredSession = '';
     ready = false;
     try {
+      await ChatNotifications.prepareNativeReceipts();
       final response = await http
           .post(
             Uri.parse('${OtpApi.apiBase}/api/user/push-token'),
@@ -298,7 +302,10 @@ class PushAlerts {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $session',
             },
-            body: jsonEncode({'token': token}),
+            body: jsonEncode({
+              'token': token,
+              'actionableAndroid': Platform.isAndroid,
+            }),
           )
           .timeout(const Duration(seconds: 10));
       if (response.statusCode == 200 &&

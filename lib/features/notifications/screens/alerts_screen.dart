@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 import 'package:Highlanders/shared/widgets/club_header.dart';
@@ -150,19 +151,18 @@ class _AlertsScreenState extends State<AlertsScreen>
         });
         ChatUpdates.instance.noteUnreadNotifications(0);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
             content: Text('All notifications marked as read'),
             duration: Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
           ),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
             content: Text(userFacingError(error)),
-            behavior: SnackBarBehavior.floating,
           ),
         );
       }

@@ -40,3 +40,14 @@ String messageTimeLabel(Map<String, dynamic> message) {
   final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
   return '$hour:${date.minute.toString().padLeft(2, '0')} ${date.hour >= 12 ? 'PM' : 'AM'}';
 }
+
+String chatLastSeenLabel(DateTime lastSeen, {DateTime? now}) {
+  final date = lastSeen.toLocal();
+  final today = (now ?? DateTime.now()).toLocal();
+  final day = sameChatDay(date, today)
+      ? 'today'
+      : sameChatDay(date, DateTime(today.year, today.month, today.day - 1))
+      ? 'yesterday'
+      : chatDateLabel(date, now: today);
+  return 'last seen $day at ${messageTimeLabel({'createdAt': date})}';
+}

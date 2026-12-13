@@ -1,12 +1,14 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/core/theme/app_motion.dart';
 import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/profile/widgets/profile_identity_header.dart';
+import 'package:Highlanders/features/profile/widgets/profile_header_sliver.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
@@ -62,7 +64,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       : _line;
   final _scroll = ScrollController();
   final _activityStart = GlobalKey();
-  final _heroKey = GlobalKey();
   Map<String, dynamic>? _profile;
   late final PostPager _pager;
   String? _error;
@@ -315,8 +316,12 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       if (mounted && _section == 'followers') await _select(_section);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -349,8 +354,12 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       if (_peopleLoading) await _select(_section);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _savingConnections.remove(id));
@@ -437,15 +446,18 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         _people.removeWhere((person) => '${person['_id']}' == id);
       });
       if (isProfileOwner) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$name blocked')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(AppSnackBar(content: Text('$name blocked')));
         if (!await Navigator.of(context).maybePop() && mounted) await _load();
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(error)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _savingConnections.remove(id));
@@ -1044,7 +1056,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     child: PostListView(
                       pager: _pager,
                       onChanged: _load,
-                      spacing: 10,
+                      spacing: 12,
                       subtleCards: true,
                       viewedProfileId: widget.userId,
                       postFooter: _section == 'posts' ? _postsFooter() : null,
@@ -1052,33 +1064,17 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                       alternativeSliver: _section == 'posts'
                           ? null
                           : _connectionsSliver(),
-                      beforeHeader: Column(
-                        key: _heroKey,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [_hero(context)],
-                      ),
-                      pinnedHeader: ListenableBuilder(
-                        listenable: _scroll,
-                        child: _activityTabs(context),
-                        builder: (context, child) {
-                          final hero = _heroKey.currentContext
-                              ?.findRenderObject();
-                          final topInset =
-                              MediaQuery.paddingOf(context).top + 48;
-                          final nearTop =
-                              hero is RenderBox &&
-                              hero.hasSize &&
-                              _scrollOffset >= hero.size.height - topInset;
-                          return ColoredBox(
-                            color: _pageSurface(context),
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                top: nearTop ? topInset : 0,
-                              ),
-                              child: child,
-                            ),
-                          );
-                        },
+                      beforeHeaderSliver: ProfileHeaderSliver(
+                        child: ColoredBox(
+                          color: ProfileIdentityHeader.surface(context),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _hero(context),
+                              _activityTabs(context),
+                            ],
+                          ),
+                        ),
                       ),
                       padding: EdgeInsets.fromLTRB(
                         inset,

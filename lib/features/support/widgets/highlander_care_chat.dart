@@ -28,6 +28,7 @@ class HighlanderCareChat extends StatelessWidget {
     required this.blocked,
     this.blockedBy = false,
     required this.online,
+    this.presenceLabel,
     required this.cleared,
     required this.onSend,
     required this.onAttach,
@@ -62,6 +63,7 @@ class HighlanderCareChat extends StatelessWidget {
   final ScrollController scrollController;
   final bool loading, busy, uploading, blocked, online, cleared;
   final bool blockedBy;
+  final String? presenceLabel;
   final VoidCallback onSend, onAttach, onCamera, onEmoji, onClear, onBlock;
   final VoidCallback onRemoveAttachment;
   final Future<void> Function() onRefresh;
@@ -146,33 +148,41 @@ class HighlanderCareChat extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.circle,
-                            size: 6,
-                            color: blocked || blockedBy
-                                ? Colors.white54
-                                : online
-                                ? const Color(0xFF86E854)
-                                : Colors.white54,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            blockedBy
-                                ? 'Messaging unavailable'
-                                : blocked
-                                ? 'Blocked'
-                                : online
-                                ? 'Online'
-                                : 'Offline',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: Colors.white,
+                      if (blocked ||
+                          blockedBy ||
+                          online ||
+                          presenceLabel != null)
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 6,
+                              color: blocked || blockedBy
+                                  ? Colors.white54
+                                  : online
+                                  ? const Color(0xFF86E854)
+                                  : Colors.white54,
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                blockedBy
+                                    ? 'Messaging unavailable'
+                                    : blocked
+                                    ? 'Blocked'
+                                    : online
+                                    ? 'Online'
+                                    : presenceLabel ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

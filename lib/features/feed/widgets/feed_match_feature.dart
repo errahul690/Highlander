@@ -14,16 +14,20 @@ import 'package:Highlanders/features/matches/screens/matches_screen.dart';
 import 'package:Highlanders/features/matches/screens/match_preview_screen.dart';
 import 'package:Highlanders/features/matches/screens/match_report_screen.dart';
 import 'package:Highlanders/core/theme/theme.dart';
-import 'package:Highlanders/shared/widgets/club_crest.dart';
 import 'package:Highlanders/features/feed/widgets/feed_match_report_card.dart';
 import 'package:Highlanders/features/matches/widgets/match_page_cards.dart';
-import 'package:Highlanders/features/matches/widgets/match_card_veil.dart';
 import 'package:Highlanders/features/matches/widgets/watch_live_sheet.dart';
 
 class FeedMatchFeature extends StatefulWidget {
-  const FeedMatchFeature({super.key, required this.content, this.now});
+  const FeedMatchFeature({
+    super.key,
+    required this.content,
+    this.now,
+    this.liveOnly = false,
+  });
   final Future<ClubContent> content;
   final DateTime? now;
+  final bool liveOnly;
   @override
   State<FeedMatchFeature> createState() => _FeedMatchFeatureState();
 }
@@ -53,6 +57,7 @@ class _FeedMatchFeatureState extends State<FeedMatchFeature> {
       final selection = selectFeedMatch(
         content.fixtures,
         widget.now ?? DateTime.now(),
+        liveOnly: widget.liveOnly,
       );
       if (selection == null) return const SizedBox.shrink();
       final f = selection.fixture;
@@ -71,20 +76,9 @@ class _FeedMatchFeatureState extends State<FeedMatchFeature> {
               .push(MaterialPageRoute(builder: (_) => const MatchesScreen())),
         );
       }
-      final thumbnail = feedMatchThumbnail(
-        f,
-        phase,
-        content.defaultMatchThumbnail,
-      );
-      final image = MatchStoryThumbnail(
-        url: thumbnail,
-        fallback: phase == FeedMatchPhase.live
-            ? 'assets/images/matchday_live_default.png'
-            : content.defaultMatchThumbnail,
-      );
       if (phase == FeedMatchPhase.upcoming) {
         return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.only(bottom: 12),
           child: MatchPageHero(
             fixture: f,
             onOpen: () => Navigator.of(context).push(
@@ -113,172 +107,16 @@ class _FeedMatchFeatureState extends State<FeedMatchFeature> {
       }
       return Padding(
         key: const ValueKey('feed-match-live'),
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Matchday LIVE',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF191B24),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MatchesScreen()),
-                  ),
-                  child: const Text(
-                    'View all →',
-                    style: TextStyle(color: brandAccent),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: Material(
-                color: const Color(0xFF25392F),
-                child: InkWell(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => MatchDetailScreen(fixture: f),
-                    ),
-                  ),
-                  child: AspectRatio(
-                    aspectRatio: 1.61,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        image,
-                        MatchCardVeil(
-                          opacityOverride: f.liveOverlay == null
-                              ? null
-                              : f.liveOverlay! / 100,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEF232B),
-                                      borderRadius: BorderRadius.circular(18),
-                                    ),
-                                    child: const Row(
-                                      children: [
-                                        Icon(
-                                          Icons.circle,
-                                          color: Colors.white,
-                                          size: 7,
-                                        ),
-                                        SizedBox(width: 5),
-                                        Text(
-                                          'Live',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // const SizedBox(width: 8),
-                                  // Expanded(
-                                  //   child: Text(
-                                  //     [
-                                  //       f.heading,
-                                  //       f.venue,
-                                  //     ].where((s) => s.isNotEmpty).join(' · '),
-                                  //     maxLines: 1,
-                                  //     overflow: TextOverflow.ellipsis,
-                                  //     textAlign: TextAlign.right,
-                                  //     style: const TextStyle(
-                                  //       color: Colors.white,
-                                  //       fontSize: 11,
-                                  //     ),
-                                  //   ),
-                                  // ),
-                                ],
-                              ),
-                              const Spacer(),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: _LiveTeam(
-                                      name: f.home,
-                                      logo: f.homeLogo,
-                                      background: logoDisc(
-                                        f.homeLogoBackground,
-                                        home: true,
-                                      ),
-                                    ),
-                                  ),
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    child: SizedBox(
-                                      height: 54,
-                                      child: Center(
-                                        child: Text(
-                                          'VS',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 25,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: _LiveTeam(
-                                      name: f.away,
-                                      logo: f.awayLogo,
-                                      background: logoDisc(
-                                        f.awayLogoBackground,
-                                        home: false,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              _LiveAction(
-                                watch: f.liveUrl.isNotEmpty,
-                                onTap: () => f.liveUrl.isEmpty
-                                    ? Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              MatchDetailScreen(fixture: f),
-                                        ),
-                                      )
-                                    : showWatchLiveSheet(context, f),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        padding: const EdgeInsets.only(bottom: 12),
+        child: MatchPageHero(
+          fixture: f,
+          live: true,
+          onOpen: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => MatchDetailScreen(fixture: f)),
+          ),
+          onWatchLive: f.liveUrl.trim().isEmpty
+              ? null
+              : () => showWatchLiveSheet(context, f),
         ),
       );
     },
@@ -307,7 +145,7 @@ class _BeforeKickoffCard extends StatelessWidget {
     final venue = fixture.venue.trim();
     return Container(
       key: const ValueKey('feed-match-preview'),
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFFE5F4FD),
@@ -460,131 +298,6 @@ class _PreviewMeta extends StatelessWidget {
             fontWeight: FontWeight.w500,
             color: Color(0xFF5C6B7E),
           ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _LiveAction extends StatelessWidget {
-  const _LiveAction({required this.watch, required this.onTap});
-  final bool watch;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Ink(
-          height: 36,
-          padding: const EdgeInsets.fromLTRB(5, 0, 14, 0),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x40000000),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: brandAccent,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  watch ? Icons.play_arrow_rounded : Icons.sensors,
-                  color: Colors.white,
-                  size: watch ? 18 : 15,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                watch ? 'Watch Live' : 'Follow match',
-                style: const TextStyle(
-                  color: Color(0xFF191B24),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LiveTeam extends StatelessWidget {
-  const _LiveTeam({
-    required this.name,
-    required this.logo,
-    this.background = ClubCrest.homeBackground,
-  });
-  final String name, logo;
-  final Color background;
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      SizedBox(
-        height: 54,
-        child:
-            name
-                .toLowerCase()
-                .replaceAll(RegExp(r'[^a-z0-9]'), '')
-                .contains('keralablasters')
-            ? Container(
-                width: 42,
-                color: const Color(0xFF103573),
-                child: ColorFiltered(
-                  colorFilter: const ColorFilter.mode(
-                    Color(0xFFFFE21D),
-                    BlendMode.srcIn,
-                  ),
-                  child: Image.asset(
-                    'assets/images/kerala-blasters-logo.png',
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              )
-            : ClubCrest(
-                team: name,
-                logo: logo,
-                size: 52,
-                background: background,
-              ),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        RegExp(
-              r'north\s*east|neufc|highlander',
-              caseSensitive: false,
-            ).hasMatch(name)
-            ? 'NorthEast\nUnited FC'
-            : name.toLowerCase().contains('kerala')
-            ? 'Kerala\nBlasters'
-            : name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 15,
-          height: 1.2,
-          fontWeight: FontWeight.w600,
         ),
       ),
     ],

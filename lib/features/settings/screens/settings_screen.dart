@@ -1,5 +1,7 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
+import 'package:Highlanders/shared/widgets/logout_button.dart';
 
 import 'package:flutter/material.dart';
 
@@ -16,6 +18,8 @@ import 'package:Highlanders/features/chat/screens/chat_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/follow_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/follow_requests_screen.dart';
 import 'package:Highlanders/features/auth/screens/login_screen.dart';
+import 'package:Highlanders/features/onboarding/feature_tours.dart';
+import 'package:Highlanders/features/onboarding/tour_steps.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -29,136 +33,134 @@ class SettingsScreen extends StatelessWidget {
         showBack: true,
         backKey: ValueKey('settings-back-btn'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        children: [
-          // Section 1: Privacy & Communication
-          _buildSectionHeader('PRIVACY & CHAT'),
-          const SizedBox(height: 8),
-          _SettingsTile(
-            icon: Icons.chat_bubble_outline_rounded,
-            iconColor: brandAccent,
-            title: 'Chat Settings',
-            subtitle: 'Messages, permissions & media downloads',
-            onTap: () => _open(context, const ChatSettingsScreen()),
-          ),
-          _SettingsTile(
-            icon: Icons.groups_outlined,
-            iconColor: brandAccent,
-            title: 'Group Settings',
-            subtitle: 'Invitations and group privacy',
-            onTap: () => _open(context, const GroupSettingsScreen()),
-          ),
-          _SettingsTile(
-            icon: Icons.manage_accounts_outlined,
-            iconColor: brandAccent,
-            title: 'Follow Settings',
-            subtitle: 'Follow approval and privacy controls',
-            onTap: () => _open(context, const FollowSettingsScreen()),
-          ),
-          _SettingsTile(
-            icon: Icons.person_add_alt_1_outlined,
-            iconColor: brandAccent,
-            title: 'Follow Requests',
-            subtitle: 'Pending requests from other fans',
-            onTap: () => _open(context, const FollowRequestsScreen()),
-          ),
-          _SettingsTile(
-            icon: Icons.block,
-            iconColor: brandAccent,
-            title: 'Blocked users',
-            subtitle: 'Manage accounts you’ve blocked',
-            onTap: () => _open(context, const BlockedUsersScreen()),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Section 3: About
-          _buildSectionHeader('ABOUT'),
-          const SizedBox(height: 8),
-          for (final document in LegalDocument.values)
+      body: FeatureTourLauncher(
+        name: 'settings',
+        steps: settingsTourSteps,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          children: [
+            // Section 1: Privacy & Communication
+            _buildSectionHeader('PRIVACY & CHAT'),
+            const SizedBox(height: 8),
             _SettingsTile(
-              icon: document == LegalDocument.terms
-                  ? Icons.description_outlined
-                  : Icons.privacy_tip_outlined,
+              key: const ValueKey('settings-chat'),
+              icon: Icons.chat_bubble_outline_rounded,
               iconColor: brandAccent,
-              title: document.title,
-              subtitle: 'Read on the Highlanders website',
-              onTap: () => openLegalDocument(context, document),
+              title: 'Chat Settings',
+              subtitle: 'Messages, permissions & media downloads',
+              onTap: () => _open(context, const ChatSettingsScreen()),
             ),
-          // Container(
-          //   padding: const EdgeInsets.all(16),
-          //   decoration: BoxDecoration(
-          //     color: Colors.white,
-          //     borderRadius: BorderRadius.circular(16),
-          //     border: Border.all(color: const Color(0xFFEFEFEF)),
-          //   ),
-          //   child: Row(
-          //     children: [
-          //       Image.asset(
-          //         'assets/images/club-logo.png',
-          //         width: 36,
-          //         height: 36,
-          //         errorBuilder: (_, __, ___) => const Icon(
-          //           Icons.shield_outlined,
-          //           color: Color(0xFF881A1A),
-          //           size: 32,
-          //         ),
-          //       ),
-          //       const SizedBox(width: 14),
-          //       const Expanded(
-          //         child: Column(
-          //           crossAxisAlignment: CrossAxisAlignment.start,
-          //           children: [
-          //             Text(
-          //               'NorthEast United FC',
-          //               style: TextStyle(
-          //                 fontWeight: FontWeight.w800,
-          //                 fontSize: 14,
-          //                 color: Color(0xFF1E2229),
-          //               ),
-          //             ),
-          //             SizedBox(height: 2),
-          //             Text(
-          //               'Official Highlanders Fan Experience • v1.0.0',
-          //               style: TextStyle(
-          //                 fontSize: 11,
-          //                 color: Color(0xFF8A92A0),
-          //               ),
-          //             ),
-          //           ],
-          //         ),
-          //       ),
-          //     ],
-          //   ),
-          // ),
+            _SettingsTile(
+              key: const ValueKey('settings-groups'),
+              icon: Icons.groups_outlined,
+              iconColor: brandAccent,
+              title: 'Group Settings',
+              subtitle: 'Invitations and group privacy',
+              onTap: () => _open(context, const GroupSettingsScreen()),
+            ),
+            _SettingsTile(
+              key: const ValueKey('settings-follow'),
+              icon: Icons.manage_accounts_outlined,
+              iconColor: brandAccent,
+              title: 'Follow Settings',
+              subtitle: 'Follow approval and privacy controls',
+              onTap: () => _open(context, const FollowSettingsScreen()),
+            ),
+            _SettingsTile(
+              key: const ValueKey('settings-follow-requests'),
+              icon: Icons.person_add_alt_1_outlined,
+              iconColor: brandAccent,
+              title: 'Follow Requests',
+              subtitle: 'Pending requests from other fans',
+              onTap: () => _open(context, const FollowRequestsScreen()),
+            ),
+            _SettingsTile(
+              key: const ValueKey('settings-blocked'),
+              icon: Icons.block,
+              iconColor: brandAccent,
+              title: 'Blocked users',
+              subtitle: 'Manage accounts you’ve blocked',
+              onTap: () => _open(context, const BlockedUsersScreen()),
+            ),
 
-          const SizedBox(height: 32),
+            const SizedBox(height: 24),
 
-          // Log Out Button
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: OutlinedButton.icon(
+            // Section 3: About
+            _buildSectionHeader('ABOUT'),
+            const SizedBox(height: 8),
+            for (final document in LegalDocument.values)
+              _SettingsTile(
+                // The first legal link is highlighted by the Settings tour.
+                key: document == LegalDocument.values.first
+                    ? const ValueKey('settings-legal')
+                    : null,
+                icon: document == LegalDocument.terms
+                    ? Icons.description_outlined
+                    : Icons.privacy_tip_outlined,
+                iconColor: brandAccent,
+                title: document.title,
+                subtitle: 'Read on the Highlanders website',
+                onTap: () => openLegalDocument(context, document),
+              ),
+            // Container(
+            //   padding: const EdgeInsets.all(16),
+            //   decoration: BoxDecoration(
+            //     color: Colors.white,
+            //     borderRadius: BorderRadius.circular(16),
+            //     border: Border.all(color: const Color(0xFFEFEFEF)),
+            //   ),
+            //   child: Row(
+            //     children: [
+            //       Image.asset(
+            //         'assets/images/club-logo.png',
+            //         width: 36,
+            //         height: 36,
+            //         errorBuilder: (_, __, ___) => const Icon(
+            //           Icons.shield_outlined,
+            //           color: Color(0xFF881A1A),
+            //           size: 32,
+            //         ),
+            //       ),
+            //       const SizedBox(width: 14),
+            //       const Expanded(
+            //         child: Column(
+            //           crossAxisAlignment: CrossAxisAlignment.start,
+            //           children: [
+            //             Text(
+            //               'NorthEast United FC',
+            //               style: TextStyle(
+            //                 fontWeight: FontWeight.w800,
+            //                 fontSize: 14,
+            //                 color: Color(0xFF1E2229),
+            //               ),
+            //             ),
+            //             SizedBox(height: 2),
+            //             Text(
+            //               'Official Highlanders Fan Experience • v1.0.0',
+            //               style: TextStyle(
+            //                 fontSize: 11,
+            //                 color: Color(0xFF8A92A0),
+            //               ),
+            //             ),
+            //           ],
+            //         ),
+            //       ),
+            //     ],
+            //   ),
+            // ),
+
+            const SizedBox(height: 32),
+
+            // Log Out Button
+            LogoutButton(
               key: const ValueKey('logout-button'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: brandAccent,
-                side: const BorderSide(color: brandAccent, width: 1.5),
-                backgroundColor: brandAccentLight,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: const Text(
-                'Log out',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-              ),
-              onPressed: () => _confirmLogout(context),
+              accent: brandAccent,
+              tint: brandAccentLight,
+              onTap: () => _confirmLogout(context),
             ),
-          ),
-          const SizedBox(height: 24),
-        ],
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
   }
@@ -221,7 +223,10 @@ class SettingsScreen extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not log out. Please try again.')),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text('Could not log out. Please try again.'),
+          ),
         );
       }
       return;
@@ -240,6 +245,7 @@ class SettingsScreen extends StatelessWidget {
 
 class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
+    super.key,
     required this.icon,
     required this.iconColor,
     required this.title,

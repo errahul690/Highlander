@@ -41,8 +41,7 @@ extension _ChatInlineEditing on _ChatScreenState {
 
   void _revealEditedMessage() {
     if (!mounted || _editingMessage == null) return;
-    final anchor =
-        _messageAnchors['${_editingMessage!['_id']}']?.currentContext;
+    final anchor = _anchorFor('${_editingMessage!['_id']}')?.currentContext;
     if (anchor != null && anchor.mounted) {
       unawaited(
         Scrollable.ensureVisible(

@@ -26,6 +26,7 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
     this.uppercaseTitle = false,
     this.titleFontSize,
     this.toolbarHeight = 72,
+    this.toolbarContentOffset,
     this.background,
     this.backButtonWidth = 44,
     this.trailingPadding = 16,
@@ -40,6 +41,7 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
   final bool showSupport, uppercaseTitle;
   final double? titleFontSize;
   final double toolbarHeight;
+  final Offset? toolbarContentOffset;
   final Widget? background;
   final double backButtonWidth;
   final double trailingPadding;
@@ -55,10 +57,9 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     const actionWidth = 30.0;
-    final toolbarOffset = Offset(
-      0,
-      Theme.of(context).platform == TargetPlatform.iOS ? -10 : 0,
-    );
+    final toolbarOffset =
+        toolbarContentOffset ??
+        Offset(0, Theme.of(context).platform == TargetPlatform.iOS ? -10 : 0);
     Widget alignToolbar(Widget child) =>
         Transform.translate(offset: toolbarOffset, child: child);
     final bar = AppBar(

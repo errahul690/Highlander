@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:Highlanders/features/settings/widgets/store_update_gate.dart';
 
 import 'dart:async';
@@ -39,6 +41,10 @@ const _links = MethodChannel('highlanders/app_links');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final imagePicker = ImagePickerPlatform.instance;
+  if (imagePicker is ImagePickerAndroid) {
+    imagePicker.useAndroidPhotoPicker = true;
+  }
   await restoreAppOrientation();
   PushAlerts.listenForBackgroundMessages();
   Session.onInvalidated = () {

@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
 import 'package:Highlanders/features/posts/widgets/post_like_burst.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
@@ -24,6 +25,7 @@ import 'package:Highlanders/features/posts/screens/reels_screen.dart';
 import 'package:Highlanders/features/gallery/screens/photo_viewer_screen.dart';
 import 'package:Highlanders/features/matches/screens/match_preview_screen.dart';
 import 'package:Highlanders/features/matches/screens/match_report_screen.dart';
+import 'package:Highlanders/features/posts/screens/edit_post_screen.dart';
 import 'package:Highlanders/features/posts/widgets/post_video.dart';
 import 'package:Highlanders/features/posts/widgets/post_photo_carousel.dart';
 import 'package:Highlanders/features/posts/widgets/post_media_gate.dart';
@@ -71,7 +73,10 @@ class _FeedPostCardState extends State<FeedPostCard> {
     final fixtures = club.fixtures.where((fixture) => fixture.id == id);
     if (fixtures.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Match details unavailable.')),
+        AppSnackBar(
+          tone: AppSnackBarTone.info,
+          content: Text('Match details unavailable.'),
+        ),
       );
       return;
     }
@@ -124,187 +129,144 @@ class _FeedPostCardState extends State<FeedPostCard> {
 
   Future<void> _showEditDialog() async {
     final messenger = ScaffoldMessenger.of(context);
-    final controller = TextEditingController(
-      text: _post['content'] as String? ?? '',
+    final updated = await openEditPost(context, _post);
+    if (updated == null || !mounted) return;
+    setState(() => _post = updated);
+    messenger.showSnackBar(
+      AppSnackBar(content: Text('Post updated successfully')),
     );
-    final formKey = GlobalKey<FormState>();
-    bool saving = false;
+    widget.onChanged?.call();
+  }
 
+  Future<void> _showDeleteDialog() async {
+    final messenger = ScaffoldMessenger.of(context);
+    bool deleting = false;
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
-          const line = Color(0xFFE7E4DE);
-          final border = OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: line),
-          );
-          return Dialog(
-            backgroundColor: Colors.white,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 22,
-              vertical: 24,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-              child: Form(
-                key: formKey,
+          Future<void> delete() async {
+            setDlgState(() => deleting = true);
+            try {
+              await PostsApi.instance.deletePost(_post['_id'] as String);
+              if (!mounted) return;
+              setState(() => _deleted = true);
+              if (ctx.mounted) Navigator.pop(ctx);
+              messenger.showSnackBar(
+                AppSnackBar(content: Text('Post deleted successfully')),
+              );
+              widget.onChanged?.call();
+            } catch (e) {
+              if (ctx.mounted) setDlgState(() => deleting = false);
+              _error(e);
+            }
+          }
+
+          return PopScope(
+            canPop: !deleting,
+            child: Dialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 32),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Edit Post',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF10141A),
-                              letterSpacing: -.2,
-                            ),
-                          ),
+                    Container(
+                      width: 76,
+                      height: 76,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: clubRed.withValues(alpha: 0.06),
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: clubRed.withValues(alpha: 0.12),
                         ),
-                        IconButton(
-                          tooltip: 'Close',
-                          onPressed: saving ? null : () => Navigator.pop(ctx),
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.close, size: 20),
+                        child: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: clubRed,
+                          size: 28,
                         ),
-                      ],
+                      ),
                     ),
+                    const SizedBox(height: 18),
                     const Text(
-                      'Update the text on your post.',
+                      'Delete this post?',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF6D7383),
-                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF1C1B22),
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: controller,
-                      maxLines: 5,
-                      minLines: 4,
-                      maxLength: 500,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        height: 1.35,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E2229),
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'What do you want to share?',
-                        counterStyle: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF8A92A0),
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFFF7F5F3),
-                        contentPadding: const EdgeInsets.all(14),
-                        border: border,
-                        enabledBorder: border,
-                        focusedBorder: border.copyWith(
-                          borderSide: const BorderSide(
-                            color: clubRed,
-                            width: 1.4,
-                          ),
-                        ),
-                      ),
-                      validator: (val) {
-                        final trimmed = val?.trim() ?? '';
-                        final hasMedia =
-                            (_post['images'] as List?)?.isNotEmpty == true ||
-                            (_post['image'] as String? ?? '').isNotEmpty ||
-                            (_post['video'] as String? ?? '').isNotEmpty;
-                        if (trimmed.isEmpty && !hasMedia) {
-                          return 'Please enter some text.';
-                        }
-                        return null;
-                      },
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: saving ? null : () => Navigator.pop(ctx),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF3A3F48),
-                              side: const BorderSide(color: line),
-                              minimumSize: const Size.fromHeight(46),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
+                    const Text(
+                      'This post will be permanently removed from your '
+                      'profile and the feed. This can’t be undone.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Color(0xFF6E6875),
+                        fontSize: 14,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: deleting ? null : delete,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: clubRed,
+                        disabledBackgroundColor: clubRed.withValues(alpha: 0.5),
+                        foregroundColor: Colors.white,
+                        disabledForegroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: clubRed,
-                              minimumSize: const Size.fromHeight(46),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                      ),
+                      icon: deleting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
                               ),
-                            ),
-                            onPressed: saving
-                                ? null
-                                : () async {
-                                    if (!formKey.currentState!.validate()) {
-                                      return;
-                                    }
-                                    setDlgState(() => saving = true);
-                                    try {
-                                      final updated = await PostsApi.instance
-                                          .updatePost(
-                                            _post['_id'] as String,
-                                            content: controller.text.trim(),
-                                          );
-                                      if (!mounted) return;
-                                      setState(() => _post = updated);
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                      messenger.showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Post updated successfully',
-                                          ),
-                                          backgroundColor: Color(0xFF10B981),
-                                        ),
-                                      );
-                                      widget.onChanged?.call();
-                                    } catch (e) {
-                                      setDlgState(() => saving = false);
-                                      _error(e);
-                                    }
-                                  },
-                            child: saving
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text(
-                                    'Save',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                          ),
+                            )
+                          : const Icon(Icons.delete_rounded, size: 19),
+                      label: Text(
+                        deleting ? 'Deleting…' : 'Delete post',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                         ),
-                      ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: deleting ? null : () => Navigator.pop(ctx),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF55505C),
+                        backgroundColor: const Color(0xFFF4F2F5),
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -316,293 +278,539 @@ class _FeedPostCardState extends State<FeedPostCard> {
     );
   }
 
-  Future<void> _showDeleteDialog() async {
-    final messenger = ScaffoldMessenger.of(context);
-    bool deleting = false;
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            title: const Row(
-              children: [
-                Icon(Icons.delete_outline, color: clubRed, size: 22),
-                SizedBox(width: 8),
-                Text(
-                  'Delete Post',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            content: const Text(
-              'Are you sure you want to delete this post? This action cannot be undone.',
-              style: TextStyle(fontSize: 14, color: Colors.black87),
-            ),
-            actions: [
-              TextButton(
-                onPressed: deleting ? null : () => Navigator.pop(ctx),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: Colors.grey),
-                ),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: clubRed,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: deleting
-                    ? null
-                    : () async {
-                        setDlgState(() => deleting = true);
-                        try {
-                          await PostsApi.instance.deletePost(
-                            _post['_id'] as String,
-                          );
-                          if (!mounted) return;
-                          setState(() => _deleted = true);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text('Post deleted successfully'),
-                              backgroundColor: clubRed,
-                            ),
-                          );
-                          widget.onChanged?.call();
-                        } catch (e) {
-                          setDlgState(() => deleting = false);
-                          _error(e);
-                        }
-                      },
-                child: deleting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Delete'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
   Future<void> _showReportDialog() async {
     final messenger = ScaffoldMessenger.of(context);
     String selectedReason = 'Spam or Misleading';
-    final reasons = [
-      'Spam or Misleading',
-      'Harassment or Bullying',
-      'Hate Speech',
-      'Violence or Dangerous',
-      'Inappropriate Content',
-      'Other',
+    const reasons = <(String, String, IconData)>[
+      (
+        'Spam or Misleading',
+        'Fake news, scams or repeated content',
+        Icons.report_gmailerrorred_rounded,
+      ),
+      (
+        'Harassment or Bullying',
+        'Targeting or insulting someone',
+        Icons.sentiment_very_dissatisfied_rounded,
+      ),
+      (
+        'Hate Speech',
+        'Attacks on identity or beliefs',
+        Icons.record_voice_over_rounded,
+      ),
+      (
+        'Violence or Dangerous',
+        'Threats, violence or harmful acts',
+        Icons.warning_amber_rounded,
+      ),
+      (
+        'Inappropriate Content',
+        'Nudity, graphic or offensive media',
+        Icons.visibility_off_rounded,
+      ),
+      ('Other', 'Something else is wrong', Icons.more_horiz_rounded),
     ];
     bool reporting = false;
 
-    await showDialog(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            title: const Row(
-              children: [
-                Icon(Icons.flag_outlined, color: clubRed, size: 22),
-                SizedBox(width: 8),
-                Text(
-                  'Report Post',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        builder: (ctx, setSheetState) {
+          Future<void> submit() async {
+            setSheetState(() => reporting = true);
+            try {
+              await PostsApi.instance.reportPost(
+                _post['_id'] as String,
+                reason: selectedReason,
+              );
+              if (!mounted) return;
+              if (ctx.mounted) Navigator.pop(ctx);
+              messenger.showSnackBar(
+                AppSnackBar(
+                  content: Text(
+                    'Report submitted. Thank you for keeping Highlanders safe.',
+                  ),
                 ),
-              ],
+              );
+            } catch (e) {
+              if (ctx.mounted) setSheetState(() => reporting = false);
+              _error(e);
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              10,
+              20,
+              16 + MediaQuery.paddingOf(ctx).bottom,
             ),
-            content: SizedBox(
-              width: double.maxFinite,
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Why are you reporting this post?',
-                    style: TextStyle(fontSize: 13, color: Colors.black54),
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE2DEE3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 10),
-                  ...reasons.map(
-                    (r) => InkWell(
-                      onTap: () => setDlgState(() => selectedReason = r),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 8,
-                          horizontal: 4,
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: clubRed.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        child: Row(
+                        child: const Icon(
+                          Icons.flag_rounded,
+                          color: clubRed,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              selectedReason == r
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              color: selectedReason == r
-                                  ? clubRed
-                                  : Colors.grey,
-                              size: 20,
+                            Text(
+                              'Report post',
+                              style: TextStyle(
+                                color: Color(0xFF1C1B22),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            const SizedBox(width: 10),
-                            Text(r, style: const TextStyle(fontSize: 14)),
+                            SizedBox(height: 2),
+                            Text(
+                              'Why are you reporting this post?',
+                              style: TextStyle(
+                                color: Color(0xFF8A8590),
+                                fontSize: 13,
+                              ),
+                            ),
                           ],
                         ),
                       ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: reporting ? null : () => Navigator.pop(ctx),
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFF4F2F5),
+                        ),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: Color(0xFF55505C),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  for (final (reason, hint, icon) in reasons) ...[
+                    _reportReasonTile(
+                      title: reason,
+                      hint: hint,
+                      icon: icon,
+                      selected: selectedReason == reason,
+                      onTap: reporting
+                          ? null
+                          : () => setSheetState(() => selectedReason = reason),
                     ),
+                    const SizedBox(height: 8),
+                  ],
+                  const SizedBox(height: 4),
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        size: 15,
+                        color: Color(0xFF8A8590),
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Our team will review this post.',
+                          style: TextStyle(
+                            color: Color(0xFF8A8590),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: reporting
+                              ? null
+                              : () => Navigator.pop(ctx),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF55505C),
+                            side: const BorderSide(color: Color(0xFFE2DEE3)),
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Cancel',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: reporting ? null : submit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: clubRed,
+                            disabledBackgroundColor: clubRed.withValues(
+                              alpha: 0.5,
+                            ),
+                            foregroundColor: Colors.white,
+                            disabledForegroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: reporting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.send_rounded, size: 18),
+                          label: Text(
+                            reporting ? 'Submitting…' : 'Submit report',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: reporting ? null : () => Navigator.pop(ctx),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: Colors.grey),
-                ),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: clubRed,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: reporting
-                    ? null
-                    : () async {
-                        setDlgState(() => reporting = true);
-                        try {
-                          await PostsApi.instance.reportPost(
-                            _post['_id'] as String,
-                            reason: selectedReason,
-                          );
-                          if (!mounted) return;
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Report submitted. Thank you for keeping Highlanders safe.',
-                              ),
-                              backgroundColor: Colors.black87,
-                            ),
-                          );
-                        } catch (e) {
-                          setDlgState(() => reporting = false);
-                          _error(e);
-                        }
-                      },
-                child: reporting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Submit Report'),
-              ),
-            ],
           );
         },
       ),
     );
   }
+
+  Widget _reportReasonTile({
+    required String title,
+    required String hint,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) => Semantics(
+    selected: selected,
+    button: true,
+    child: Material(
+      color: selected ? clubRed.withValues(alpha: 0.06) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: selected ? clubRed : const Color(0xFFECE9ED),
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: selected ? clubRed : const Color(0xFFF4F2F5),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? Colors.white : const Color(0xFF6E6875),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: const Color(0xFF1C1B22),
+                        fontSize: 14,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      hint,
+                      style: const TextStyle(
+                        color: Color(0xFF8A8590),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? clubRed : Colors.transparent,
+                  border: Border.all(
+                    color: selected ? clubRed : const Color(0xFFCFCAD2),
+                    width: 1.6,
+                  ),
+                ),
+                child: selected
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Future<void> _showBlockDialog() async {
     final messenger = ScaffoldMessenger.of(context);
     final author = _post['authorName'] as String? ?? 'this user';
     bool blocking = false;
 
+    Widget point(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF4F2F5),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 15, color: const Color(0xFF6E6875)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                text,
+                style: const TextStyle(
+                  color: Color(0xFF55505C),
+                  fontSize: 13,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            title: const Row(
-              children: [
-                Icon(Icons.block_outlined, color: Colors.redAccent, size: 22),
-                SizedBox(width: 8),
-                Text(
-                  'Block User',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            content: Text(
-              'Are you sure you want to block $author? You won\'t see posts from this user anymore.',
-              style: const TextStyle(fontSize: 14, color: Colors.black87),
-            ),
-            actions: [
-              TextButton(
-                onPressed: blocking ? null : () => Navigator.pop(ctx),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: Colors.grey),
-                ),
+          Future<void> block() async {
+            setDlgState(() => blocking = true);
+            try {
+              await PostsApi.instance.blockUser(_post['_id'] as String);
+              if (!mounted) return;
+              setState(() => _deleted = true);
+              if (ctx.mounted) Navigator.pop(ctx);
+              messenger.showSnackBar(
+                AppSnackBar(content: Text('$author has been blocked.')),
+              );
+              widget.onChanged?.call();
+            } catch (e) {
+              if (ctx.mounted) setDlgState(() => blocking = false);
+              _error(e);
+            }
+          }
+
+          return PopScope(
+            canPop: !blocking,
+            child: Dialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 32),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
               ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: brandAccent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: blocking
-                    ? null
-                    : () async {
-                        setDlgState(() => blocking = true);
-                        try {
-                          await PostsApi.instance.blockUser(
-                            _post['_id'] as String,
-                          );
-                          if (!mounted) return;
-                          setState(() => _deleted = true);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text('$author has been blocked.'),
-                              backgroundColor: Colors.black87,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: brandAccent.withValues(alpha: 0.1),
                             ),
-                          );
-                          widget.onChanged?.call();
-                        } catch (e) {
-                          setDlgState(() => blocking = false);
-                          _error(e);
-                        }
-                      },
-                child: blocking
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
+                            child: UserAvatar(
+                              userId:
+                                  '${_post['authorId'] ?? _post['userId'] ?? ''}',
+                              email: '${_post['authorEmail'] ?? ''}',
+                              name: author,
+                              image: _post['authorImage'] as String? ?? '',
+                              radius: 34,
+                              viewPhotoOnTap: false,
+                            ),
+                          ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: const BoxDecoration(
+                                color: brandAccent,
+                                shape: BoxShape.circle,
+                                border: Border.fromBorderSide(
+                                  BorderSide(color: Colors.white, width: 3),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.block_rounded,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Block $author?',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF1C1B22),
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    point(
+                      Icons.visibility_off_outlined,
+                      'You won’t see posts from this user anymore.',
+                    ),
+                    point(
+                      Icons.settings_outlined,
+                      'You can unblock them anytime from Settings → '
+                      'Blocked users.',
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: blocking ? null : block,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brandAccent,
+                        disabledBackgroundColor: brandAccent.withValues(
+                          alpha: 0.5,
                         ),
-                      )
-                    : const Text('Block'),
+                        foregroundColor: Colors.white,
+                        disabledForegroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: blocking
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.block_rounded, size: 19),
+                      label: Text(
+                        blocking ? 'Blocking…' : 'Block user',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: blocking ? null : () => Navigator.pop(ctx),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF55505C),
+                        backgroundColor: const Color(0xFFF4F2F5),
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           );
         },
       ),
@@ -623,8 +831,12 @@ class _FeedPostCardState extends State<FeedPostCard> {
 
   void _error(Object error) {
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppSnackBar(
+          tone: AppSnackBarTone.error,
+          content: Text(userFacingError(error)),
+        ),
+      );
     }
   }
 
@@ -826,11 +1038,21 @@ class _FeedPostCardState extends State<FeedPostCard> {
         official || authorId.isEmpty || authorId == widget.viewedProfileId
         ? null
         : () => openUserProfile(context, authorId);
+    // Photos sit 4 from the card's sides; the header, caption and actions
+    // keep their usual 12 (feed) or 14 (profile). A repost shown inside
+    // another card keeps its plain padding.
+    const mediaKey = ValueKey('post-photo-media');
+    final insetReposted = widget.subtleSurface && widget.embedded;
+    final contentInset = EdgeInsets.symmetric(
+      horizontal: widget.subtleSurface ? 10 : 8,
+    );
     return Container(
       key: ValueKey('post-card-${_post['_id']}'),
-      padding: widget.subtleSurface
+      padding: insetReposted
           ? const EdgeInsets.fromLTRB(14, 10, 14, 4)
-          : const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          : widget.subtleSurface
+          ? EdgeInsets.fromLTRB(4, 10, 4, widget.showActions ? 2 : 4)
+          : EdgeInsets.fromLTRB(4, 8, 4, widget.showActions ? 2 : 10),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(
@@ -889,347 +1111,352 @@ class _FeedPostCardState extends State<FeedPostCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              official
-                  ? CircleAvatar(
-                      radius: 20,
-                      backgroundColor: logoBackground,
-                      child: avatar.isEmpty
-                          ? JerseyAvatarFallback(name: author)
-                          : ClipOval(
-                              child: Image(
-                                image: savedAvatar == null
-                                    ? NetworkImage(avatarUrl)
-                                    : MemoryImage(savedAvatar),
-                                key: ValueKey(
-                                  'post-avatar-$avatar-${MediaCache.instance.generation.value}',
+          for (final child in <Widget>[
+            Row(
+              children: [
+                official
+                    ? CircleAvatar(
+                        radius: 20,
+                        backgroundColor: logoBackground,
+                        child: avatar.isEmpty
+                            ? JerseyAvatarFallback(name: author)
+                            : ClipOval(
+                                child: Image(
+                                  image: savedAvatar == null
+                                      ? NetworkImage(avatarUrl)
+                                      : MemoryImage(savedAvatar),
+                                  key: ValueKey(
+                                    'post-avatar-$avatar-${MediaCache.instance.generation.value}',
+                                  ),
+                                  width: 40,
+                                  height: 40,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, error, stack) =>
+                                      JerseyAvatarFallback(name: author),
                                 ),
-                                width: 40,
-                                height: 40,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, error, stack) =>
-                                    JerseyAvatarFallback(name: author),
                               ),
-                            ),
-                    )
-                  : Container(
-                      padding: EdgeInsets.all(
-                        feedLayout ? 1 : (widget.subtleSurface ? 1.5 : 2),
-                      ),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: _postRed, width: 1.5),
-                      ),
-                      child: UserAvatar(
-                        userId: '${_post['authorId'] ?? _post['userId'] ?? ''}',
-                        email: '${_post['authorEmail'] ?? ''}',
-                        currentUser: _isOwnPost,
-                        name: author,
-                        image: avatar,
-                        radius: feedLayout ? 17.5 : 21,
-                      ),
-                    ),
-              SizedBox(width: feedLayout ? 8 : 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: GestureDetector(
-                            onTap: onAuthorTap,
-                            child: Text(
-                              author,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: color,
-                                fontFamily: clubFontFamily,
-                                fontSize: 16,
-                                height: 1.1875,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0,
-                              ),
-                            ),
-                          ),
+                      )
+                    : Container(
+                        padding: EdgeInsets.all(
+                          feedLayout ? 1 : (widget.subtleSurface ? 1.5 : 2),
                         ),
-                        if (official) ...[
-                          const SizedBox(width: 5),
-                          const Icon(
-                            Icons.check_circle_outline,
-                            color: clubRed,
-                            size: 16,
-                            semanticLabel: 'Verified admin',
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: _postRed, width: 1.5),
+                        ),
+                        child: UserAvatar(
+                          userId:
+                              '${_post['authorId'] ?? _post['userId'] ?? ''}',
+                          email: '${_post['authorEmail'] ?? ''}',
+                          currentUser: _isOwnPost,
+                          name: author,
+                          image: avatar,
+                          radius: feedLayout ? 17.5 : 21,
+                        ),
+                      ),
+                SizedBox(width: feedLayout ? 8 : 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: GestureDetector(
+                              onTap: onAuthorTap,
+                              child: Text(
+                                author,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: color,
+                                  fontFamily: clubFontFamily,
+                                  fontSize: 16,
+                                  height: 1.1875,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0,
+                                ),
+                              ),
+                            ),
                           ),
+                          if (official) ...[
+                            const SizedBox(width: 5),
+                            const Icon(
+                              Icons.check_circle_outline,
+                              color: clubRed,
+                              size: 16,
+                              semanticLabel: 'Verified admin',
+                            ),
+                          ],
                         ],
+                      ),
+                      if (time.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          time,
+                          style: TextStyle(
+                            color: mutedColor,
+                            fontFamily: clubFontFamily,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w400,
+                            height: 1.23,
+                          ),
+                        ),
                       ],
-                    ),
-                    if (time.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        time,
-                        style: TextStyle(
-                          color: mutedColor,
-                          fontFamily: clubFontFamily,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w400,
-                          height: 1.23,
-                        ),
-                      ),
+                      // if (official) ...[
+                      //   const SizedBox(height: 5),
+                      //   Container(
+                      //     padding: const EdgeInsets.symmetric(
+                      //       horizontal: 10,
+                      //       vertical: 3,
+                      //     ),
+                      //     decoration: BoxDecoration(
+                      //       color: const Color(0xFFB80C1C),
+                      //       borderRadius: BorderRadius.circular(12),
+                      //     ),
+                      //     // child: const Text(
+                      //     //   'CLUB UPDATE',
+                      //     //   style: TextStyle(
+                      //     //     color: Colors.white,
+                      //     //     fontSize: 10,
+                      //     //     fontWeight: FontWeight.w700,
+                      //     //   ),
+                      //     // ),
+                      //   ),
+                      // ],
                     ],
-                    // if (official) ...[
-                    //   const SizedBox(height: 5),
-                    //   Container(
-                    //     padding: const EdgeInsets.symmetric(
-                    //       horizontal: 10,
-                    //       vertical: 3,
-                    //     ),
-                    //     decoration: BoxDecoration(
-                    //       color: const Color(0xFFB80C1C),
-                    //       borderRadius: BorderRadius.circular(12),
-                    //     ),
-                    //     // child: const Text(
-                    //     //   'CLUB UPDATE',
-                    //     //   style: TextStyle(
-                    //     //     color: Colors.white,
-                    //     //     fontSize: 10,
-                    //     //     fontWeight: FontWeight.w700,
-                    //     //   ),
-                    //     // ),
-                    //   ),
-                    // ],
-                  ],
-                ),
-              ),
-              if (!official)
-                AppPopupMenu<String>(
-                  buttonSize: widget.subtleSurface ? 40 : 32,
-                  icon: Icon(
-                    Icons.more_horiz_rounded,
-                    color: actionColor,
-                    size: widget.viewedProfileId == null
-                        ? (widget.subtleSurface ? 20 : 22)
-                        : 24,
                   ),
-                  onSelected: (value) async {
-                    if (value == 'copy') {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final configured = '${_post['share_url'] ?? ''}'.trim();
-                      final link = configured.isNotEmpty
-                          ? configured
-                          : sharedPostUrl(
-                              '${_post['_id']}',
-                              await OtpApi.instance.loadFrontendUrl(),
-                            );
-                      await Clipboard.setData(ClipboardData(text: link));
-                      if (!mounted) return;
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text('Link copied to clipboard'),
-                        ),
-                      );
-                    } else if (value == 'edit') {
-                      await _showEditDialog();
-                    } else if (value == 'delete') {
-                      await _showDeleteDialog();
-                    } else if (value == 'report') {
-                      await _showReportDialog();
-                    } else if (value == 'block') {
-                      await _showBlockDialog();
-                    }
-                  },
-                  itemBuilder: (_) {
-                    if (_isOwnPost) {
-                      return [
-                        AppMenuItem<String>(
-                          value: 'edit',
-                          label: 'Edit Post',
-                          icon: Icons.edit_outlined,
-                        ),
-                        AppMenuItem<String>(
-                          value: 'delete',
-                          label: 'Delete Post',
-                          icon: Icons.delete_outline,
-                          danger: true,
-                        ),
-                        // PopupMenuItem(
-                        //   value: 'copy',
-                        //   child: Row(
-                        //     children: [
-                        //       Icon(Icons.link, size: 18),
-                        //       SizedBox(width: 10),
-                        //       Text('Copy post link'),
-                        //     ],
-                        //   ),
-                        // ),
-                      ];
-                    } else {
-                      return [
-                        AppMenuItem<String>(
-                          value: 'report',
-                          label: 'Report Post',
-                          icon: Icons.flag_outlined,
-                        ),
-                        AppMenuItem<String>(
-                          value: 'block',
-                          label: 'Block User',
-                          icon: Icons.block_outlined,
-                          danger: true,
-                        ),
-                        // PopupMenuItem(
-                        //   value: 'copy',
-                        //   child: Row(
-                        //     children: [
-                        //       Icon(Icons.link, size: 18),
-                        //       SizedBox(width: 10),
-                        //       Text('Copy post link'),
-                        //     ],
-                        //   ),
-                        // ),
-                      ];
-                    }
-                  },
                 ),
+                if (!official)
+                  AppPopupMenu<String>(
+                    buttonSize: widget.subtleSurface ? 40 : 32,
+                    icon: Icon(
+                      Icons.more_horiz_rounded,
+                      color: actionColor,
+                      size: widget.viewedProfileId == null
+                          ? (widget.subtleSurface ? 20 : 22)
+                          : 24,
+                    ),
+                    onSelected: (value) async {
+                      if (value == 'copy') {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final configured = '${_post['share_url'] ?? ''}'.trim();
+                        final link = configured.isNotEmpty
+                            ? configured
+                            : sharedPostUrl(
+                                '${_post['_id']}',
+                                await OtpApi.instance.loadFrontendUrl(),
+                              );
+                        await Clipboard.setData(ClipboardData(text: link));
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          AppSnackBar(
+                            content: Text('Link copied to clipboard'),
+                          ),
+                        );
+                      } else if (value == 'edit') {
+                        await _showEditDialog();
+                      } else if (value == 'delete') {
+                        await _showDeleteDialog();
+                      } else if (value == 'report') {
+                        await _showReportDialog();
+                      } else if (value == 'block') {
+                        await _showBlockDialog();
+                      }
+                    },
+                    itemBuilder: (_) {
+                      if (_isOwnPost) {
+                        return [
+                          AppMenuItem<String>(
+                            value: 'edit',
+                            label: 'Edit Post',
+                            icon: Icons.edit_outlined,
+                          ),
+                          AppMenuItem<String>(
+                            value: 'delete',
+                            label: 'Delete Post',
+                            icon: Icons.delete_outline,
+                            danger: true,
+                          ),
+                          // PopupMenuItem(
+                          //   value: 'copy',
+                          //   child: Row(
+                          //     children: [
+                          //       Icon(Icons.link, size: 18),
+                          //       SizedBox(width: 10),
+                          //       Text('Copy post link'),
+                          //     ],
+                          //   ),
+                          // ),
+                        ];
+                      } else {
+                        return [
+                          AppMenuItem<String>(
+                            value: 'report',
+                            label: 'Report Post',
+                            icon: Icons.flag_outlined,
+                          ),
+                          AppMenuItem<String>(
+                            value: 'block',
+                            label: 'Block User',
+                            icon: Icons.block_outlined,
+                            danger: true,
+                          ),
+                          // PopupMenuItem(
+                          //   value: 'copy',
+                          //   child: Row(
+                          //     children: [
+                          //       Icon(Icons.link, size: 18),
+                          //       SizedBox(width: 10),
+                          //       Text('Copy post link'),
+                          //     ],
+                          //   ),
+                          // ),
+                        ];
+                      }
+                    },
+                  ),
+              ],
+            ),
+            if ((_post['content'] as String? ?? '').isNotEmpty) ...[
+              SizedBox(height: feedLayout ? 8 : 6),
+              _PostText(
+                text: _post['content'] as String,
+                color: isDarkBg ? Colors.white : const Color(0xFF171717),
+                collapsedLines: isTextOnly ? 4 : (widget.subtleSurface ? 3 : 2),
+                fontSize: 16,
+              ),
             ],
-          ),
-          if ((_post['content'] as String? ?? '').isNotEmpty) ...[
-            SizedBox(height: feedLayout ? 8 : 6),
-            _PostText(
-              text: _post['content'] as String,
-              color: isDarkBg ? Colors.white : const Color(0xFF171717),
-              collapsedLines: isTextOnly ? 4 : (widget.subtleSurface ? 3 : 2),
-              fontSize: 16,
-            ),
-          ],
-          if (hasMatchLink)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => _openMatchStory(
-                  _post['matchId'] as String,
-                  _post['matchStoryType'] == 'preview',
-                ),
-                child: Text(
-                  _post['matchStoryType'] == 'preview'
-                      ? 'Read Match Preview'
-                      : 'Read Match Report',
+            if (hasMatchLink)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => _openMatchStory(
+                    _post['matchId'] as String,
+                    _post['matchStoryType'] == 'preview',
+                  ),
+                  child: Text(
+                    _post['matchStoryType'] == 'preview'
+                        ? 'Read Match Preview'
+                        : 'Read Match Report',
+                  ),
                 ),
               ),
-            ),
-          if (images.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            ConstrainedBox(
-              key: const ValueKey('post-photo-media'),
-              constraints: BoxConstraints(
-                minWidth: double.infinity,
-                maxHeight: maxImageHeight,
-              ),
-              child: images.length == 1
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        widget.subtleSurface ? 15 : 18,
-                      ),
-                      child: GestureDetector(
-                        onTap: () {
+            if (images.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                key: mediaKey,
+                constraints: BoxConstraints(
+                  minWidth: double.infinity,
+                  maxHeight: maxImageHeight,
+                ),
+                child: images.length == 1
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          widget.subtleSurface ? 15 : 18,
+                        ),
+                        child: GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => PhotoViewerScreen(
+                                  images: images,
+                                  initialIndex: 0,
+                                  authorName: author,
+                                  content: _post['content'] as String?,
+                                ),
+                              ),
+                            );
+                          },
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: maxImageHeight,
+                            ),
+                            child: ColoredBox(
+                              color: isDarkBg
+                                  ? const Color(0xFF29292E)
+                                  : const Color(0xFFF5F4F3),
+                              child: _postImage(
+                                images.first,
+                                fit: insetReposted
+                                    ? BoxFit.contain
+                                    : BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : PostPhotoCarousel(
+                        images: images,
+                        borderRadius: widget.subtleSurface ? 15 : 18,
+                        imageBuilder: (src) => _postImage(
+                          src,
+                          fit: insetReposted ? BoxFit.contain : BoxFit.cover,
+                        ),
+                        isDark: isDarkBg,
+                        onPhotoTap: (index) {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => PhotoViewerScreen(
                                 images: images,
-                                initialIndex: 0,
+                                initialIndex: index,
                                 authorName: author,
                                 content: _post['content'] as String?,
                               ),
                             ),
                           );
                         },
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: maxImageHeight,
-                          ),
-                          child: ColoredBox(
-                            color: isDarkBg
-                                ? const Color(0xFF29292E)
-                                : const Color(0xFFF5F4F3),
-                            child: _postImage(
-                              images.first,
-                              fit: widget.subtleSurface
-                                  ? BoxFit.contain
-                                  : BoxFit.cover,
-                            ),
-                          ),
-                        ),
                       ),
-                    )
-                  : PostPhotoCarousel(
-                      images: images,
-                      borderRadius: widget.subtleSurface ? 15 : 18,
-                      imageBuilder: (src) => _postImage(
-                        src,
-                        fit: widget.subtleSurface
-                            ? BoxFit.contain
-                            : BoxFit.cover,
-                      ),
-                      isDark: isDarkBg,
-                      onPhotoTap: (index) {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PhotoViewerScreen(
-                              images: images,
-                              initialIndex: index,
-                              authorName: author,
-                              content: _post['content'] as String?,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-          if (video.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            PostVideo(
-              key: ValueKey(video),
-              source: video,
-              onOpen: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ReelsScreen(
-                      initialPost: _post,
-                      initialPosts: widget.videoPosts,
-                    ),
-                  ),
-                );
-                if (mounted) {
-                  await _reload();
-                  widget.onChanged?.call();
-                }
-              },
-            ),
-          ],
-          if (_post['repost'] is Map) ...[
-            const SizedBox(height: 12),
-            FeedPostCard(
-              post: Map<String, dynamic>.from(_post['repost'] as Map),
-              showActions: false,
-              embedded: true,
-              subtleSurface: true,
-              viewedProfileId: widget.viewedProfileId,
-            ),
-          ],
-          if (_post['original_unavailable'] == true)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Original post unavailable',
-                style: TextStyle(color: authMuted),
               ),
-            ),
-          if (widget.showActions) ...[
-            const SizedBox(height: 8),
-            _postActionBar(context, official: official, color: actionColor),
-          ],
+            ],
+            if (video.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              PostVideo(
+                key: ValueKey(video),
+                source: video,
+                onOpen: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReelsScreen(
+                        initialPost: _post,
+                        initialPosts: widget.videoPosts,
+                      ),
+                    ),
+                  );
+                  if (mounted) {
+                    await _reload();
+                    widget.onChanged?.call();
+                  }
+                },
+              ),
+            ],
+            if (_post['repost'] is Map) ...[
+              const SizedBox(height: 12),
+              FeedPostCard(
+                post: Map<String, dynamic>.from(_post['repost'] as Map),
+                showActions: false,
+                embedded: true,
+                subtleSurface: true,
+                viewedProfileId: widget.viewedProfileId,
+              ),
+            ],
+            if (_post['original_unavailable'] == true)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Original post unavailable',
+                  style: TextStyle(color: authMuted),
+                ),
+              ),
+            if (widget.showActions) ...[
+              const SizedBox(height: 2),
+              _postActionBar(context, official: official, color: actionColor),
+            ],
+          ])
+            if (insetReposted || child.key == mediaKey)
+              child
+            else
+              Padding(padding: contentInset, child: child),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:Highlanders/features/chat/widgets/chat_settings_section.dart';
 import 'package:Highlanders/shared/widgets/club_header.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 
@@ -9,6 +10,7 @@ import 'package:Highlanders/core/media/media_auto_download.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 
 import 'package:Highlanders/features/community/widgets/invite_members_sheet.dart';
+import 'package:Highlanders/features/chat/widgets/chat_presence_settings.dart';
 
 const chatPermissionItems = [
   DropdownMenuItem(value: 'all', child: Text('All members can send')),
@@ -165,14 +167,15 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
     }
   }
 
-  Widget _toggle(String key, String title, String subtitle) => SwitchListTile(
-    contentPadding: EdgeInsets.zero,
-    activeThumbColor: authRed,
-    title: Text(title),
-    subtitle: Text(subtitle),
-    value: _settings[key] == true,
-    onChanged: _busy ? null : (v) => setState(() => _settings[key] = v),
-  );
+  Widget _toggle(String key, String title, String subtitle) =>
+      ChatSettingsToggle(
+        title: title,
+        subtitle: subtitle,
+        value: _settings[key] == true,
+        onChanged: _busy
+            ? null
+            : (value) => setState(() => _settings[key] = value),
+      );
   @override
   Widget build(BuildContext context) {
     final isGroup = widget.kind == 'groups';
@@ -189,6 +192,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
     );
 
     return ClubScaffold(
+      backgroundColor: const Color(0xFFF7F6F8),
       appBar: appBar,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -203,57 +207,65 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
                 if (_personal) ...[
-                  const Text(
-                    'Who can message me?',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                  ChatSettingsSection(
+                    title: 'Message permissions',
+                    icon: Icons.chat_bubble_outline_rounded,
+                    subtitle: 'Choose who can message you.',
+                    footer: 'Anyone allows all users. Turn every option off to stop new incoming messages.',
+                    child: Column(
+                      children: [
+                        _toggle(
+                          'following',
+                          'People I follow',
+                          'People you follow can message you.',
+                        ),
+                        const Divider(height: 1, color: Color(0xFFF0EDEF)),
+                        _toggle(
+                          'followers',
+                          'My followers',
+                          'Your followers can message you.',
+                        ),
+                        const Divider(height: 1, color: Color(0xFFF0EDEF)),
+                        _toggle(
+                          'anyone',
+                          'Anyone',
+                          'Allow messages from every user.',
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _toggle(
-                    'following',
-                    'People I follow',
-                    'Allow people you are following to message you.',
-                  ),
-                  _toggle(
-                    'followers',
-                    'My followers',
-                    'Allow people following you to message you.',
-                  ),
-                  _toggle(
-                    'anyone',
-                    'Anyone',
-                    'Allow every user to message you.',
-                  ),
-                  const Text(
-                    'When Anyone is on, every user can message you. When it is off, your other selected options apply. Turn all three off to stop new incoming messages.',
-                    style: TextStyle(color: authMuted),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Media auto-download',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Automatically download received files on this device. Applies to all chats.',
-                    style: TextStyle(color: authMuted),
-                  ),
-                  _toggle(
-                    'autoPhotos',
-                    'Photos',
-                    'Download full photos automatically.',
-                  ),
-                  _toggle(
-                    'autoVideos',
-                    'Videos',
-                    'Download videos automatically.',
-                  ),
-                  _toggle(
-                    'autoDocuments',
-                    'Documents',
-                    'Download PDFs and other documents automatically.',
+                  const SizedBox(height: 16),
+                  const ChatPresenceSettings(),
+                  const SizedBox(height: 16),
+                  ChatSettingsSection(
+                    title: 'Auto-download media',
+                    icon: Icons.download_outlined,
+                    subtitle:
+                        'Automatically download received files on this device.',
+                    child: Column(
+                      children: [
+                        _toggle(
+                          'autoPhotos',
+                          'Photos',
+                          'Download photos automatically.',
+                        ),
+                        const Divider(height: 1, color: Color(0xFFF0EDEF)),
+                        _toggle(
+                          'autoVideos',
+                          'Videos',
+                          'Download videos automatically.',
+                        ),
+                        const Divider(height: 1, color: Color(0xFFF0EDEF)),
+                        _toggle(
+                          'autoDocuments',
+                          'Documents',
+                          'Download PDFs and other files.',
+                        ),
+                      ],
+                    ),
                   ),
                 ] else ...[
                   Text(
@@ -341,9 +353,25 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                     ),
                   ),
                 const SizedBox(height: 24),
-                FilledButton(
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: clubRed,
+                    minimumSize: const Size.fromHeight(52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: _busy
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_rounded, size: 20),
                   onPressed: _busy ? null : _save,
-                  child: Text(_busy ? 'Please wait…' : 'Save settings'),
+                  label: Text(_busy ? 'Saving…' : 'Save settings'),
                 ),
                 if (!_personal && !isGroup) ...[
                   const SizedBox(height: 28),

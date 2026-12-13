@@ -335,7 +335,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                   key: const PageStorageKey('feed-scroll'),
                   pager: _pager,
                   onChanged: _loadPosts,
-                  spacing: 6,
+                  spacing: 12,
                   emptyLoading: const StartupLoader(),
                   inserts: [
                     PostListInsert(
@@ -344,16 +344,16 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                     ),
                   ],
                   padding: EdgeInsets.fromLTRB(
-                    18,
+                    12,
                     0,
-                    18,
+                    12,
                     MediaQuery.paddingOf(context).bottom + 20,
                   ),
                   beforeHeader: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -367,6 +367,11 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                                 _matchdayStoriesSectionNumber == 1)
                               FeedMatchdayStories(content: _clubContent),
                             const AppQuickLinks(),
+                            FeedMatchFeature(
+                              content: _clubContent,
+                              now: widget.now,
+                              liveOnly: true,
+                            ),
                             if (_showRecentResults &&
                                 _recentResultsSectionNumber == 2)
                               RecentResultsSection(
@@ -376,8 +381,9 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                             if (_showMatchdayStories &&
                                 _matchdayStoriesSectionNumber == 2)
                               FeedMatchdayStories(content: _clubContent),
-                            const AppFeedBanners(padding: EdgeInsets.only(top: 6)),
-                            const SizedBox(height: 6),
+                            const AppFeedBanners(
+                              padding: EdgeInsets.only(bottom: 12),
+                            ),
                             if (_showRecentResults &&
                                 _recentResultsSectionNumber == 3)
                               RecentResultsSection(
@@ -392,12 +398,15 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                       ),
                       if (_showMatchdayStories &&
                           _matchdayStoriesSectionNumber >= 4)
-                        FeedMatchdayStories(content: _clubContent),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: FeedMatchdayStories(content: _clubContent),
+                        ),
                       if (_showRecentResults &&
                           _recentResultsSectionNumber >= 4)
                         Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
+                            horizontal: 12,
                           ),
                           child: RecentResultsSection(
                             key: const ValueKey('recent-results-section'),

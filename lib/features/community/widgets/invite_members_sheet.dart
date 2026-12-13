@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -68,7 +69,7 @@ class _InviteMembersSheetState extends State<InviteMembersSheet> {
     });
     try {
       final q = _search.text.trim();
-      final url = '/people?q=${Uri.encodeComponent(q)}';
+      final url = '/people?complete=1&q=${Uri.encodeComponent(q)}';
       final rows = await CommunityApi.instance.list(url);
       final myEmail = Session.email.toLowerCase();
       final filtered = rows
@@ -94,7 +95,7 @@ class _InviteMembersSheetState extends State<InviteMembersSheet> {
     await Clipboard.setData(ClipboardData(text: _inviteMessage));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invite message copied to clipboard!')),
+        AppSnackBar(content: Text('Invite message copied to clipboard!')),
       );
     }
   }
@@ -128,7 +129,7 @@ class _InviteMembersSheetState extends State<InviteMembersSheet> {
           }
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(
               widget.kind == 'groups'
                   ? (_addedEmails.contains(email.toLowerCase())
@@ -143,7 +144,10 @@ class _InviteMembersSheetState extends State<InviteMembersSheet> {
       if (mounted) {
         setState(() => _busyEmails.remove(email));
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(e))),
+          AppSnackBar(
+            tone: AppSnackBarTone.error,
+            content: Text(userFacingError(e)),
+          ),
         );
       }
     }

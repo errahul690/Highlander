@@ -265,7 +265,7 @@ class _AppFeedPollState extends State<AppFeedPoll> with WidgetsBindingObserver {
     final backgroundImage = _repository.backgroundFor(poll);
     return Container(
       key: const ValueKey('feed-poll-card'),
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: poll.cardBackgroundColor,
         borderRadius: BorderRadius.circular(22),

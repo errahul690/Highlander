@@ -27,6 +27,8 @@ import 'package:Highlanders/features/explore/screens/explore_screen.dart';
 import 'package:Highlanders/features/feed/screens/feed_screen.dart';
 import 'package:Highlanders/features/community/screens/friends_screen.dart';
 import 'package:Highlanders/features/profile/screens/profile_screen.dart';
+import 'package:Highlanders/features/onboarding/feature_tours.dart';
+import 'package:Highlanders/features/onboarding/tour_steps.dart';
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/features/posts/screens/post_detail_screen.dart';
 
@@ -80,6 +82,39 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_index == index) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _index = index);
+    if (index == 2) _maybeFeedTour();
+  }
+
+  // The feed tour waits for the welcome greeting to finish (or, if it never
+  // plays, a few seconds) and only runs while the feed is what's on screen.
+  void _maybeFeedTour() {
+    if (!mounted || _index != 2) return;
+    unawaited(
+      FeatureTours.maybeShow(
+        context,
+        name: 'feed',
+        steps: feedTourSteps,
+        waitFor: _feedWelcomeDone(),
+        stillVisible: () =>
+            mounted &&
+            _index == 2 &&
+            (ModalRoute.of(context)?.isCurrent ?? true),
+      ),
+    );
+  }
+
+  Future<void> _feedWelcomeDone() {
+    final finished = FeedWelcome.introFinished;
+    if (finished.value) return Future.value();
+    final done = Completer<void>();
+    void listener() {
+      if (finished.value && !done.isCompleted) done.complete();
+    }
+
+    finished.addListener(listener);
+    return done.future
+        .timeout(const Duration(seconds: 8), onTimeout: () {})
+        .whenComplete(() => finished.removeListener(listener));
   }
 
   late final void Function(String payload) _openNotification = (payload) {
@@ -121,6 +156,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (!_checkSession()) return;
       PostLinkRouter.attach(_openSharedPost, openProfile: _openSharedProfile);
       NotificationRouter.attach(_openNotification);
+      _maybeFeedTour();
     });
     WidgetsBinding.instance.addObserver(this);
     ChatUpdates.instance.acquire();

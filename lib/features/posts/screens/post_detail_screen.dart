@@ -1,3 +1,4 @@
+import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 
 import 'dart:async';
@@ -73,7 +74,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void _showError(Object error) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingError(error))),
+        AppSnackBar(
+          tone: AppSnackBarTone.error,
+          content: Text(userFacingError(error)),
+        ),
       );
     }
   }

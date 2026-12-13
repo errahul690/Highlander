@@ -11,6 +11,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import android.graphics.Color
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -19,9 +22,6 @@ import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.app.Activity
-import android.Manifest
-import android.os.Build
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
@@ -123,8 +123,6 @@ class MainActivity : FlutterActivity() {
     private var pendingSkip = false
     private var pendingAttachmentResult: MethodChannel.Result? = null
     private val attachmentRequestCode = 9042
-    private var pendingRecentImagesResult: MethodChannel.Result? = null
-    private val recentImagesPermissionRequestCode = 9043
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -344,72 +342,49 @@ class MainActivity : FlutterActivity() {
         "finished" to splashFinished,
     )
 
-    private fun recentChatImages(): List<Map<String, String>> {
-        val images = mutableListOf<Map<String, String>>()
-        val directory = File(cacheDir, "chat_recent_images").apply { mkdirs() }
-        val projection = arrayOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.MIME_TYPE
-        )
-        contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            null,
-            null,
-            "${MediaStore.Images.Media.DATE_ADDED} DESC"
-        )?.use { cursor ->
-            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-            val nameIndex = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-            val typeIndex = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
-            var count = 0
-            while (cursor.moveToNext() && count < 24) {
-                try {
-                    val id = cursor.getLong(idIndex)
-                    val uri = android.content.ContentUris.withAppendedId(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        id
-                    )
-                    val name = if (nameIndex >= 0) cursor.getString(nameIndex)
-                        ?: "image-$id.jpg" else "image-$id.jpg"
-                    val type = if (typeIndex >= 0) cursor.getString(typeIndex)
-                        ?: "image/jpeg" else "image/jpeg"
-                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    val target = File(directory, "${UUID.randomUUID()}-$safeName")
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        target.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    if (target.isFile && target.length() > 0) {
-                        images.add(mapOf(
-                            "path" to target.absolutePath,
-                            "name" to name,
-                            "type" to type
-                        ))
-                        count++
-                    } else {
-                        target.delete()
-                    }
-                } catch (_: Exception) {
-                }
+    /**
+     * Turns a picked chat photo clockwise by [turns] quarter turns, crops it to
+     * [crop] (left, top, right, bottom as 0–1 fractions of the turned photo) and
+     * saves it as a JPEG in the cache. The photo's own EXIF orientation is applied
+     * first, so the result matches the preview. Large photos are decoded at a
+     * reduced size to stay well within memory.
+     */
+    private fun editChatImage(path: String, turns: Int, crop: DoubleArray): Map<String, Any> {
+        val source = File(path)
+        require(source.isFile) { "Missing photo" }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unreadable photo" }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3072) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalArgumentException("Unreadable photo")
+        val exifDegrees = try {
+            when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
             }
-        }
-        return images
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != recentImagesPermissionRequestCode) return
-        val result = pendingRecentImagesResult
-        pendingRecentImagesResult = null
-        if (result == null) return
-        val granted = grantResults.any {
-            it == android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-        result.success(if (granted) recentChatImages() else emptyList<Map<String, String>>())
+        } catch (_: Exception) { 0 }
+        val matrix = Matrix().apply { postRotate(((exifDegrees + turns * 90) % 360).toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) bitmap.recycle()
+        val left = (crop[0] * rotated.width).toInt().coerceIn(0, rotated.width - 1)
+        val top = (crop[1] * rotated.height).toInt().coerceIn(0, rotated.height - 1)
+        val right = (crop[2] * rotated.width).toInt().coerceIn(left + 1, rotated.width)
+        val bottom = (crop[3] * rotated.height).toInt().coerceIn(top + 1, rotated.height)
+        val cropped = Bitmap.createBitmap(rotated, left, top, right - left, bottom - top)
+        if (cropped !== rotated) rotated.recycle()
+        val folder = File(cacheDir, "chat-edited").apply { mkdirs() }
+        val target = File(folder, "${UUID.randomUUID()}.jpg")
+        target.outputStream().use { cropped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        cropped.recycle()
+        return mapOf(
+            "path" to target.absolutePath,
+            "name" to source.nameWithoutExtension + ".jpg",
+            "type" to "image/jpeg",
+        )
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -617,30 +592,24 @@ class MainActivity : FlutterActivity() {
                     startActivityForResult(picker, attachmentRequestCode)
                     return@setMethodCallHandler
                 }
-                if (call.method == "getRecentChatImages") {
-                    val permissions = if (Build.VERSION.SDK_INT >= 34) {
-                        arrayOf(
-                            Manifest.permission.READ_MEDIA_IMAGES,
-                            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-                        )
-                    } else if (Build.VERSION.SDK_INT >= 33) {
-                        arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
-                    } else {
-                        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-                    }
-                    val hasFullOrSelectedAccess = permissions.any { permission ->
-                        checkSelfPermission(permission) ==
-                            android.content.pm.PackageManager.PERMISSION_GRANTED
-                    }
-                    if (hasFullOrSelectedAccess) {
-                        result.success(recentChatImages())
-                    } else {
-                        pendingRecentImagesResult = result
-                        requestPermissions(
-                            permissions,
-                            recentImagesPermissionRequestCode
-                        )
-                    }
+                if (call.method == "editChatImage") {
+                    val source = call.argument<String>("path") ?: ""
+                    val turns = ((call.argument<Int>("turns") ?: 0) % 4 + 4) % 4
+                    fun fraction(key: String, fallback: Double) =
+                        (call.argument<Double>(key) ?: fallback).coerceIn(0.0, 1.0)
+                    val crop = doubleArrayOf(
+                        fraction("left", 0.0), fraction("top", 0.0),
+                        fraction("right", 1.0), fraction("bottom", 1.0),
+                    )
+                    Thread {
+                        try {
+                            val edited = editChatImage(source, turns, crop)
+                            runOnUiThread { result.success(edited) }
+                        } catch (error: Throwable) {
+                            // Throwable: a huge photo can run out of memory.
+                            runOnUiThread { result.error("edit_failed", "Could not edit this photo", null) }
+                        }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "openChatFile") {
