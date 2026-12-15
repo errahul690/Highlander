@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:Highlanders/core/session/session.dart';
 import 'package:Highlanders/shared/widgets/spotlight_tour.dart';
 
 /// Huddles tab: its three tabs and search, then what chats can do.
@@ -61,15 +62,18 @@ List<TourStep> huddlesTourSteps({
 
 /// Feed: what the feed shows, posting, the header buttons and every tab
 /// of the bottom bar. Targets use keys those widgets already carry.
-List<TourStep> feedTourSteps() => const [
+List<TourStep> feedTourSteps() => [
   TourStep(
     icon: Icons.waving_hand_rounded,
-    title: 'Welcome, Highlander!',
+    title: switch (Session.name.trim()) {
+      '' => 'Welcome!',
+      final name => 'Welcome, $name!',
+    },
     body:
         'This is your feed: club news, match moments and posts from '
         'fans, all in one place. Let’s take a quick tour.',
   ),
-  TourStep(
+  const TourStep(
     icon: Icons.dynamic_feed_rounded,
     title: 'What’s on your feed',
     body: 'Scroll down to find:',
@@ -80,7 +84,7 @@ List<TourStep> feedTourSteps() => const [
       (Icons.favorite_rounded, 'Fan posts to like, comment on and share.'),
     ],
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('feed-post-action'),
     icon: Icons.add_circle_rounded,
     title: 'Create a post',
@@ -88,44 +92,44 @@ List<TourStep> feedTourSteps() => const [
         'On the feed, tap here to share photos, videos or your thoughts '
         'with every Highlander. From other tabs it brings you back here.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('header-search'),
     icon: Icons.search_rounded,
     title: 'Search',
     body: 'Find people, huddles, groups and posts.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('header-customer-support'),
     icon: Icons.headset_mic_outlined,
     title: 'Support',
     body: 'Chat with the support team for help with the app or your account.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('header-notifications'),
     icon: Icons.notifications_rounded,
     title: 'Notifications',
     body: 'Likes, comments, new followers and match alerts land here.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('nav-friends'),
     icon: Icons.people_alt_rounded,
     title: 'Friends',
     body: 'Find fans to follow and see who follows you.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('nav-huddles'),
     icon: Icons.forum_rounded,
     title: 'Huddles',
     body: 'Official fan rooms, private chats and your own groups.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('nav-explore'),
     icon: Icons.explore_rounded,
     title: 'Explore',
     body:
         'The squad, fixtures and results, grounds, the photo gallery and more.',
   ),
-  TourStep(
+  const TourStep(
     targetKey: ValueKey('nav-profile'),
     icon: Icons.person_rounded,
     title: 'Your profile',
