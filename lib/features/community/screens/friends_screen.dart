@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:Highlanders/core/theme/app_motion.dart';
 import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
@@ -16,6 +19,8 @@ import 'package:Highlanders/core/theme/theme.dart';
 import 'package:Highlanders/features/chat/screens/chat_screen.dart';
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/features/community/widgets/friends_banner.dart';
+
+const _tabRadius = Radius.circular(14);
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({
@@ -46,10 +51,17 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   int _tab = 0;
   late int _friendTab;
-  late Future<List<List<Map<String, dynamic>>>> _people;
-  final _peopleReads = <String, RetainedRead<List<Map<String, dynamic>>>>{};
-  List<List<Map<String, dynamic>>>? _shownPeople;
-  int _peopleVersion = 0;
+  final _peopleReads = List.generate(
+    _relations.length,
+    (_) => RetainedRead<List<Map<String, dynamic>>>(),
+  );
+  final _peopleLoads = <int, Future<void>>{};
+  final _peopleErrors = <int>{};
+  int? get _currentRelation => switch (_tab) {
+    0 => _friendTab,
+    2 => 2,
+    _ => null,
+  };
   Map<String, dynamic>? _requestData;
   bool _requestsLoading = true;
   String? _requestsError;
@@ -76,7 +88,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   @override
   void didUpdateWidget(covariant FriendsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isActive && !oldWidget.isActive) _load();
+    if (widget.isActive && !oldWidget.isActive) _load(restartPeople: false);
   }
 
   @override
@@ -92,9 +104,11 @@ class _FriendsScreenState extends State<FriendsScreen>
     super.dispose();
   }
 
-  void _load() {
+  void _load({bool restartPeople = true}) {
     _followStatus.clear();
-    _loadPeople();
+    for (var relation = 0; relation < _relations.length; relation++) {
+      unawaited(_loadPeople(relation, restart: restartPeople));
+    }
     _loadCounts();
     Future.microtask(_loadRequests);
   }
@@ -111,24 +125,30 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
-  void _loadPeople() {
-    final version = ++_peopleVersion;
-    _people =
-        Future.wait([
-          for (final relation in _relations)
-            _peopleReads
-                .putIfAbsent(
-                  relation,
-                  () => RetainedRead<List<Map<String, dynamic>>>(),
-                )
-                .load(
-                  () =>
-                      CommunityApi.instance.list('/people?relation=$relation'),
-                ),
-        ]).then((people) {
-          if (mounted && version == _peopleVersion) _shownPeople = people;
-          return people;
-        });
+  Future<void> _loadPeople(int relation, {bool restart = false}) {
+    final pending = _peopleLoads[relation];
+    if (!restart && pending != null) return pending;
+
+    _peopleErrors.remove(relation);
+    late final Future<void> load;
+    void finish({bool failed = false}) {
+      if (!identical(_peopleLoads[relation], load)) return;
+      _peopleLoads.remove(relation);
+      if (failed) _peopleErrors.add(relation);
+      if (mounted && _currentRelation == relation) setState(() {});
+    }
+
+    load = _peopleReads[relation]
+        .load(
+          () => CommunityApi.instance.list(
+            '/people?relation=${_relations[relation]}',
+          ),
+        )
+        .then<void>(
+          (_) => finish(),
+          onError: (Object _, StackTrace _) => finish(failed: true),
+        );
+    return _peopleLoads[relation] = load;
   }
 
   Future<void> _loadRequests() async {
@@ -160,7 +180,9 @@ class _FriendsScreenState extends State<FriendsScreen>
   void _selectTab(int index) {
     setState(() {
       _tab = index;
-      if (index != 1) _loadPeople();
+      if (_currentRelation case final relation?) {
+        unawaited(_loadPeople(relation));
+      }
     });
     if (index == 1) _loadRequests();
   }
@@ -265,11 +287,11 @@ class _FriendsScreenState extends State<FriendsScreen>
     Icons.person_search_rounded,
   ];
 
-  Widget _tabsBar() => Container(
+  Widget _tabsBar(bool reduceMotion) => Container(
     margin: const EdgeInsets.fromLTRB(14, 4, 14, 12),
     padding: const EdgeInsets.all(5),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: const Color(0xFFF4F0F2),
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: const Color(0xFFF0ECEE)),
       boxShadow: const [
@@ -280,87 +302,154 @@ class _FriendsScreenState extends State<FriendsScreen>
         ),
       ],
     ),
-    child: Row(
+    child: Stack(
       children: [
-        for (var index = 0; index < _tabs.length; index++)
-          Expanded(child: _tabButton(index)),
+        ExcludeSemantics(
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(reduceMotion),
+            tween: Tween(end: _tab.toDouble()),
+            duration: reduceMotion ? Duration.zero : appMotionDuration,
+            curve: appMotionCurve,
+            child: _tabLabels(onHighlight: false),
+            builder: (context, position, labels) {
+              final offset = Directionality.of(context) == TextDirection.rtl
+                  ? _tabs.length - 1 - position
+                  : position;
+              return Stack(
+                children: [
+                  labels!,
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment(
+                        -1 + 2 * offset / (_tabs.length - 1),
+                        0,
+                      ),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / _tabs.length,
+                        heightFactor: 1,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [brandAccent, brandAccentDark],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.all(_tabRadius),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x33900F32),
+                                blurRadius: 10,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Paint the light text only where the sliding highlight covers it.
+                  Positioned.fill(
+                    child: ClipRRect(
+                      key: const ValueKey('friends-tab-highlight-labels'),
+                      clipper: _TabHighlightClipper(offset, _tabs.length),
+                      child: _tabLabels(onHighlight: true),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        Positioned.fill(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < _tabs.length; index++)
+                Expanded(
+                  child: Semantics(
+                    key: ValueKey('friends-tab-${_tabs[index].toLowerCase()}'),
+                    button: true,
+                    selected: _tab == index,
+                    label: index == 1 && _pendingRequestCount > 0
+                        ? 'Requests, $_pendingRequestCount pending'
+                        : _tabs[index],
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: const BorderRadius.all(_tabRadius),
+                        splashFactory: reduceMotion
+                            ? NoSplash.splashFactory
+                            : null,
+                        onTap: () => _selectTab(index),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     ),
   );
 
-  Widget _tabButton(int index) {
-    final selected = _tab == index;
-    final color = selected ? Colors.white : const Color(0xFF6E6875);
-    return GestureDetector(
-      key: ValueKey('friends-tab-${_tabs[index].toLowerCase()}'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _selectTab(index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        height: 42,
-        decoration: BoxDecoration(
-          gradient: selected
-              ? const LinearGradient(
-                  colors: [brandAccent, brandAccentDark],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : null,
-          borderRadius: BorderRadius.circular(13),
-          boxShadow: selected
-              ? const [
-                  BoxShadow(
-                    color: Color(0x33900F32),
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
+  Widget _tabLabels({required bool onHighlight}) => IgnorePointer(
+    child: SizedBox(
+      height: 46,
+      child: Row(
+        children: [
+          for (var index = 0; index < _tabs.length; index++)
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    _tabIcons[index],
+                    size: 17,
+                    color: onHighlight ? Colors.white : const Color(0xFF6E6875),
                   ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(_tabIcons[index], size: 16, color: color),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                _tabs[index],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selected ? Colors.white : const Color(0xFF3A3640),
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                ),
+                  SizedBox(width: index == 2 ? 1 : 4),
+                  Flexible(
+                    child: Text(
+                      _tabs[index],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: onHighlight
+                            ? Colors.white
+                            : const Color(0xFF3A3640),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (index == 1 && _pendingRequestCount > 0) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 18),
+                      height: 18,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: onHighlight ? Colors.white : brandAccent,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(
+                        '$_pendingRequestCount',
+                        style: TextStyle(
+                          color: onHighlight ? brandAccent : Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (index == 1 && _pendingRequestCount > 0) ...[
-              const SizedBox(width: 5),
-              Container(
-                constraints: const BoxConstraints(minWidth: 18),
-                height: 18,
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? Colors.white : brandAccent,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Text(
-                  '$_pendingRequestCount',
-                  style: TextStyle(
-                    color: selected ? brandAccent : Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 
   Widget _connectionStats() => Row(
     children: [
@@ -387,7 +476,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         key: ValueKey('friends-relation-${_relations[index]}'),
         onTap: () => setState(() {
           _friendTab = index;
-          _loadPeople();
+          unawaited(_loadPeople(index));
         }),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -780,129 +869,158 @@ class _FriendsScreenState extends State<FriendsScreen>
     );
   }
 
-  Widget _peopleContent() => FutureBuilder<List<List<Map<String, dynamic>>>>(
-    initialData: _shownPeople,
-    future: _people,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done &&
-          !snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      if (snapshot.hasError) {
-        return _errorState('Could not load people.', () => setState(_load));
-      }
-      final relation = _tab == 2 ? 2 : _friendTab.clamp(0, 1);
-      final people = (snapshot.data ?? [[], [], []])[relation]
-          .where(
-            (row) => relation != 2 || !_dismissed.contains('${row['_id']}'),
-          )
-          .toList();
-      final heading = relation == 0
-          ? 'People You Follow'
-          : relation == 1
-          ? 'Your Followers'
-          : 'People You May Know';
-      return RefreshIndicator(
-        onRefresh: () async {
-          setState(_load);
-          await _people;
-        },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            14,
-            4,
-            14,
-            MediaQuery.paddingOf(context).bottom + 100,
-          ),
-          children: [
-            if (_tab == 0) ...[
-              _connectionStats(),
-              const SizedBox(height: 14),
-              const FriendsBanner(),
-              const SizedBox(height: 14),
-            ],
-            Row(
-              children: [
-                Container(
-                  width: 3,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: brandAccent,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    heading,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF17182D),
-                    ),
-                  ),
-                ),
-                if (people.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: brandAccentLight,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${people.length}',
-                      style: const TextStyle(
-                        color: brandAccent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+  Widget _peopleContent(int relation, bool reduceMotion) {
+    if (_peopleErrors.contains(relation)) {
+      return _errorState('Could not load people.', () {
+        setState(() => unawaited(_loadPeople(relation)));
+      });
+    }
+
+    final data = _peopleReads[relation].value;
+    final people = (data ?? const <Map<String, dynamic>>[])
+        .where((row) => relation != 2 || !_dismissed.contains('${row['_id']}'))
+        .toList();
+    final heading = switch (relation) {
+      0 => 'People You Follow',
+      1 => 'Your Followers',
+      _ => 'People You May Know',
+    };
+    return RefreshIndicator(
+      onRefresh: () async {
+        setState(_load);
+        await _peopleLoads[relation];
+      },
+      child: ListView.builder(
+        key: PageStorageKey(
+          relation == 2 ? 'friends-suggestions' : 'friends-people',
+        ),
+        primary: false,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          4,
+          14,
+          MediaQuery.paddingOf(context).bottom + 100,
+        ),
+        itemCount: 1 + people.length,
+        itemBuilder: (context, index) {
+          if (index > 0) return _person(people[index - 1], relation);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (relation != 2) ...[
+                _connectionStats(),
+                const SizedBox(height: 14),
+                const FriendsBanner(),
+                const SizedBox(height: 14),
               ],
-            ),
-            const SizedBox(height: 12),
-            if (people.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
+              AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : appMotionDuration,
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                layoutBuilder: (currentChild, previousChildren) =>
+                    currentChild ?? const SizedBox.shrink(),
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 child: Column(
+                  key: ValueKey('people-list-$relation'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      relation == 0
-                          ? 'You are not following anyone yet.'
-                          : relation == 1
-                          ? 'Your followers will appear here.'
-                          : 'No suggestions right now.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: authMuted, fontSize: 13),
-                    ),
-                    if (relation != 2) ...[
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: () => _selectTab(2),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: brandAccent,
-                          shape: const StadiumBorder(),
+                    Row(
+                      children: [
+                        Container(
+                          width: 3,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: brandAccent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
-                        icon: const Icon(Icons.person_search_rounded, size: 16),
-                        label: const Text('Find people'),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            heading,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF17182D),
+                            ),
+                          ),
+                        ),
+                        if (people.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: brandAccentLight,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '${people.length}',
+                              style: const TextStyle(
+                                color: brandAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (data == null)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (people.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Column(
+                          children: [
+                            Text(
+                              relation == 0
+                                  ? 'You are not following anyone yet.'
+                                  : relation == 1
+                                  ? 'Your followers will appear here.'
+                                  : 'No suggestions right now.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: authMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                            if (relation != 2) ...[
+                              const SizedBox(height: 12),
+                              FilledButton.icon(
+                                onPressed: () => _selectTab(2),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: brandAccent,
+                                  shape: const StadiumBorder(),
+                                ),
+                                icon: const Icon(
+                                  Icons.person_search_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Find people'),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ],
                   ],
                 ),
               ),
-            for (final person in people) _person(person, relation),
-          ],
-        ),
-      );
-    },
-  );
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   Widget _requestsContent() {
-    if (_requestsLoading) {
+    if (_requestsLoading && _requestData == null) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_requestsError != null && _requestData == null) {
@@ -913,6 +1031,8 @@ class _FriendsScreenState extends State<FriendsScreen>
     return RefreshIndicator(
       onRefresh: _loadRequests,
       child: ListView(
+        key: const PageStorageKey('friends-requests'),
+        primary: false,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           16,
@@ -958,23 +1078,87 @@ class _FriendsScreenState extends State<FriendsScreen>
     ),
   );
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFFAF8F5),
-    body: ClubHeaderLayout(
-      header: _header(),
-      scrollBehindHeader: false,
-      body: ClubPageBody(
-        color: const Color(0xFFFAF8F5),
-        child: Column(
-          children: [
-            _tabsBar(),
-            Expanded(child: _tab == 1 ? _requestsContent() : _peopleContent()),
-          ],
+  Widget _tabContent(bool reduceMotion) {
+    final panel = KeyedSubtree(
+      key: ValueKey('friends-panel-$_tab'),
+      child: _tab == 1
+          ? _requestsContent()
+          : _peopleContent(_tab == 2 ? 2 : _friendTab, reduceMotion),
+    );
+    if (reduceMotion) return panel;
+
+    return AnimatedSwitcher(
+      duration: appMotionDuration,
+      switchInCurve: appMotionCurve,
+      switchOutCurve: appMotionCurve.flipped,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(.035, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
         ),
       ),
-    ),
-  );
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final child in [...previous, ?current])
+            ExcludeSemantics(
+              key: child.key,
+              excluding: child != current,
+              child: ExcludeFocus(
+                excluding: child != current,
+                child: IgnorePointer(ignoring: child != current, child: child),
+              ),
+            ),
+        ],
+      ),
+      child: panel,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Scaffold(
+      backgroundColor: const Color(0xFFFAF8F5),
+      body: ClubHeaderLayout(
+        header: _header(),
+        scrollBehindHeader: false,
+        body: ClubPageBody(
+          color: const Color(0xFFFAF8F5),
+          child: Column(
+            children: [
+              _tabsBar(reduceMotion),
+              Expanded(child: _tabContent(reduceMotion)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabHighlightClipper extends CustomClipper<RRect> {
+  const _TabHighlightClipper(this.position, this.tabCount);
+
+  final double position;
+  final int tabCount;
+
+  @override
+  RRect getClip(Size size) {
+    final width = size.width / tabCount;
+    return RRect.fromRectAndRadius(
+      Rect.fromLTWH(width * position, 0, width, size.height),
+      _tabRadius,
+    );
+  }
+
+  @override
+  bool shouldReclip(_TabHighlightClipper oldClipper) =>
+      position != oldClipper.position || tabCount != oldClipper.tabCount;
 }
 
 class _EmptySection extends StatelessWidget {

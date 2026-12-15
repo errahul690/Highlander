@@ -196,7 +196,6 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
           if (showSupport) const CustomerSupportButton(),
           if (showNotifications)
             IconButton(
-              key: const ValueKey('header-notifications'),
               tooltip: 'Notifications',
               constraints: BoxConstraints.tightFor(
                 width: actionWidth,
@@ -212,6 +211,7 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
               icon: ValueListenableBuilder<int>(
                 valueListenable: ChatUpdates.instance.unreadNotifications,
                 builder: (_, count, _) => ClubHeaderIcon(
+                  key: const ValueKey('header-notifications'),
                   icon: count > 0
                       ? Icons.notifications_rounded
                       : Icons.notifications_outlined,

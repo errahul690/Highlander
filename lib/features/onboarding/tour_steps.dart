@@ -95,6 +95,12 @@ List<TourStep> feedTourSteps() => const [
     body: 'Find people, huddles, groups and posts.',
   ),
   TourStep(
+    targetKey: ValueKey('header-customer-support'),
+    icon: Icons.headset_mic_outlined,
+    title: 'Support',
+    body: 'Chat with the support team for help with the app or your account.',
+  ),
+  TourStep(
     targetKey: ValueKey('header-notifications'),
     icon: Icons.notifications_rounded,
     title: 'Notifications',

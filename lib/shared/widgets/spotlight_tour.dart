@@ -4,6 +4,14 @@ import 'package:flutter/material.dart';
 
 import 'package:Highlanders/core/theme/theme.dart';
 
+const _cardMargin = 16.0;
+const _cardMaxWidth = 440.0;
+const _cardRadius = Radius.circular(18);
+const _pointerHeight = 7.0;
+const _pointerHalfWidth = 6.0;
+const _targetGap = 5.0;
+const _targetTransition = Duration(milliseconds: 320);
+
 /// One stop of a [showSpotlightTour]. With a target the screen dims around
 /// that widget and the card sits next to it; without one the card is centred.
 ///
@@ -66,7 +74,10 @@ Rect? tourTargetRect(TourStep step, Size screen) {
       (step.targetKey == null ? null : _findShown(step.targetKey!));
   final box = element == null ? null : _visibleBox(element);
   if (box == null) return null;
-  final rect = box.localToGlobal(Offset.zero) & box.size;
+  final rect = MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
   final shown = rect.intersect(Offset.zero & screen);
   // Mostly off screen (e.g. below the fold) counts as not there.
   if (shown.isEmpty ||
@@ -88,7 +99,11 @@ Future<bool> showSpotlightTour(
 ) async {
   // Targets are found now, before the tour is built: the tree can't be
   // searched during a build, and the screen behind doesn't move meanwhile.
-  final screen = MediaQuery.sizeOf(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final overlay = navigator.overlay?.context.findRenderObject();
+  final screen = overlay is RenderBox && overlay.hasSize
+      ? overlay.size
+      : MediaQuery.sizeOf(context);
   final shown = <(TourStep, Rect?)>[
     for (final step in steps)
       if (step.hasTarget)
@@ -102,18 +117,17 @@ Future<bool> showSpotlightTour(
   if (shown.isEmpty || _open) return false;
   _open = true;
   try {
-    final finished = await Navigator.of(context, rootNavigator: true)
-        .push<bool>(
-          PageRouteBuilder<bool>(
-            opaque: false,
-            barrierDismissible: false,
-            transitionDuration: const Duration(milliseconds: 260),
-            reverseTransitionDuration: const Duration(milliseconds: 200),
-            pageBuilder: (_, _, _) => _SpotlightTour(steps: shown),
-            transitionsBuilder: (_, animation, _, child) =>
-                FadeTransition(opacity: animation, child: child),
-          ),
-        );
+    final finished = await navigator.push<bool>(
+      PageRouteBuilder<bool>(
+        opaque: false,
+        barrierDismissible: false,
+        transitionDuration: const Duration(milliseconds: 260),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
+        pageBuilder: (_, _, _) => _SpotlightTour(steps: shown),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
     return finished == true;
   } finally {
     _open = false;
@@ -137,12 +151,10 @@ class _SpotlightTourState extends State<_SpotlightTour> {
   bool get _last => _index == widget.steps.length - 1;
 
   /// The target's area on screen, a little larger than the widget itself.
-  Rect? _hole() {
-    final size = MediaQuery.sizeOf(context);
-    final rect = widget.steps[_index].$2?.inflate(6);
+  Rect? _hole(Size size) {
+    final rect = widget.steps[_index].$2?.inflate(2);
     if (rect == null) return null;
-    // Keep the window and its glow on screen for widgets at the edge.
-    return rect.intersect((Offset.zero & size).deflate(8));
+    return rect.intersect((Offset.zero & size).deflate(4));
   }
 
   void _next() {
@@ -156,91 +168,202 @@ class _SpotlightTourState extends State<_SpotlightTour> {
   void _back() => setState(() => _index = math.max(0, _index - 1));
   void _skip() => Navigator.pop(context, false);
 
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
+  Widget _card({BorderRadius corners = const BorderRadius.all(_cardRadius)}) =>
+      _TourCard(
+        key: ValueKey('tour-card-$_index'),
+        step: _step,
+        index: _index,
+        count: widget.steps.length,
+        corners: corners,
+        onNext: _next,
+        onBack: _index > 0 ? _back : null,
+        onSkip: _skip,
+      );
+
+  Widget _anchoredCard(Rect hole, Size size) {
     final padding = MediaQuery.paddingOf(context);
-    final hole = _hole();
-    // Below the target when there is room, otherwise above it.
-    final below =
-        hole != null && size.height - hole.bottom - padding.bottom > 300;
-    final card = _TourCard(
-      key: ValueKey('tour-card-$_index'),
-      step: _step,
-      index: _index,
-      count: widget.steps.length,
-      onNext: _next,
-      onBack: _index > 0 ? _back : null,
-      onSkip: _skip,
-    );
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _skip();
-      },
-      child: Material(
-        type: MaterialType.transparency,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: TweenAnimationBuilder<Rect?>(
-                // A centred step shrinks the window to nothing mid-screen.
-                tween: RectTween(
-                  end:
-                      hole ??
-                      Rect.fromCenter(
-                        center: size.center(Offset.zero),
-                        width: 0,
-                        height: 0,
-                      ),
-                ),
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutCubic,
-                builder: (_, rect, _) =>
-                    CustomPaint(painter: _ScrimPainter(hole: rect)),
-              ),
-            ),
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-              left: 16,
-              right: 16,
-              top: hole == null
-                  ? null
-                  : below
-                  ? hole.bottom + 14
-                  : null,
-              bottom: hole == null
-                  ? null
-                  : below
-                  ? null
-                  : size.height - hole.top + 14,
-              child: hole == null
-                  ? const SizedBox.shrink()
-                  : AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: card,
-                    ),
-            ),
-            if (hole == null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
+    final leftEdge = padding.left + _cardMargin;
+    final availableWidth = size.width - padding.horizontal - 2 * _cardMargin;
+    final width = math.min(_cardMaxWidth, availableWidth);
+    final preferredLeft =
+        leftEdge +
+        (hole.center.dx - width / 2 - leftEdge).clamp(
+          0.0,
+          availableWidth - width,
+        );
+    // Move the card slightly toward edge targets so the pointer can stay upright.
+    final inset = math.min(width / 2, _pointerHalfWidth + 8);
+    final targetX = hole.center.dx - preferredLeft;
+    final shift = targetX - targetX.clamp(inset, width - inset);
+    final left = (preferredLeft + shift)
+        .clamp(
+          padding.left + _cardMargin / 2,
+          size.width - padding.right - _cardMargin / 2 - width,
+        )
+        .toDouble();
+    final halfPointer = math.min(_pointerHalfWidth, width / 2);
+    final spaceAbove = hole.top - _targetGap - padding.top - _cardMargin;
+    final spaceBelow =
+        size.height - hole.bottom - _targetGap - padding.bottom - _cardMargin;
+    final below = spaceBelow >= 300 || spaceBelow >= spaceAbove;
+
+    return AnimatedPositioned(
+      duration: _targetTransition,
+      curve: Curves.easeOutCubic,
+      left: left,
+      width: width,
+      top: below ? hole.bottom + _targetGap : null,
+      bottom: below ? null : size.height - hole.top + _targetGap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math.max(0, below ? spaceBelow : spaceAbove),
+        ),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(
+            end: (hole.center.dx - left)
+                .clamp(halfPointer, width - halfPointer)
+                .toDouble(),
+          ),
+          duration: _targetTransition,
+          curve: Curves.easeOutCubic,
+          builder: (context, position, _) {
+            final pointerX = position
+                .clamp(halfPointer, width - halfPointer)
+                .toDouble();
+            final start = Radius.circular(
+              math.min(_cardRadius.x, pointerX - halfPointer),
+            );
+            final end = Radius.circular(
+              math.min(_cardRadius.x, width - pointerX - halfPointer),
+            );
+            return Stack(
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: below ? _pointerHeight : 0,
+                    bottom: below ? 0 : _pointerHeight,
+                  ),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
-                    child: card,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: below
+                          ? Alignment.topCenter
+                          : Alignment.bottomCenter,
+                      children: [...previous, ?current],
+                    ),
+                    child: SingleChildScrollView(
+                      key: ValueKey('tour-scroll-$_index'),
+                      primary: false,
+                      child: _card(
+                        corners: BorderRadius.only(
+                          topLeft: below ? start : _cardRadius,
+                          topRight: below ? end : _cardRadius,
+                          bottomLeft: below ? _cardRadius : start,
+                          bottomRight: below ? _cardRadius : end,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ],
+                Positioned(
+                  left: pointerX - halfPointer,
+                  width: halfPointer * 2,
+                  top: below ? 0 : null,
+                  bottom: below ? null : 0,
+                  height: _pointerHeight + 1,
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      key: const ValueKey('tour-pointer'),
+                      painter: _TourPointerPainter(pointsUp: below),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _skip();
+    },
+    child: Material(
+      type: MaterialType.transparency,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          final hole = _hole(size);
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: TweenAnimationBuilder<Rect?>(
+                  // A centred step shrinks the window to nothing mid-screen.
+                  tween: RectTween(
+                    end:
+                        hole ??
+                        Rect.fromCenter(
+                          center: size.center(Offset.zero),
+                          width: 0,
+                          height: 0,
+                        ),
+                  ),
+                  duration: _targetTransition,
+                  curve: Curves.easeOutCubic,
+                  builder: (_, rect, _) =>
+                      CustomPaint(painter: _ScrimPainter(hole: rect)),
+                ),
+              ),
+              if (hole != null)
+                _anchoredCard(hole, size)
+              else
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(_cardMargin),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: _card(),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
-/// Dark wash over the screen with a rounded window cut around the target
-/// and a soft white ring around that window.
+class _TourPointerPainter extends CustomPainter {
+  const _TourPointerPainter({required this.pointsUp});
+
+  final bool pointsUp;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.width / 2;
+    final curveWidth = math.min(1.3, center);
+    final tipY = pointsUp ? 0.0 : size.height;
+    final baseY = pointsUp ? size.height : 0.0;
+    final shoulderY = tipY + (pointsUp ? 1.5 : -1.5);
+    final path = Path()
+      ..moveTo(0, baseY)
+      ..lineTo(center - curveWidth, shoulderY)
+      ..quadraticBezierTo(center, tipY, center + curveWidth, shoulderY)
+      ..lineTo(size.width, baseY)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_TourPointerPainter old) => pointsUp != old.pointsUp;
+}
+
+/// Dark wash with a thin outline around the highlighted target.
 class _ScrimPainter extends CustomPainter {
   const _ScrimPainter({this.hole});
 
@@ -254,7 +377,7 @@ class _ScrimPainter extends CustomPainter {
       canvas.drawPath(screen, wash);
       return;
     }
-    final window = RRect.fromRectAndRadius(hole!, const Radius.circular(18));
+    final window = RRect.fromRectAndRadius(hole!, const Radius.circular(12));
     canvas.drawPath(
       Path.combine(PathOperation.difference, screen, Path()..addRRect(window)),
       wash,
@@ -264,14 +387,7 @@ class _ScrimPainter extends CustomPainter {
       Paint()
         ..color = Colors.white.withValues(alpha: .9)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    canvas.drawRRect(
-      window.inflate(5),
-      Paint()
-        ..color = Colors.white.withValues(alpha: .22)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4,
+        ..strokeWidth = 1.5,
     );
   }
 
@@ -285,6 +401,7 @@ class _TourCard extends StatelessWidget {
     required this.step,
     required this.index,
     required this.count,
+    required this.corners,
     required this.onNext,
     required this.onSkip,
     this.onBack,
@@ -292,6 +409,7 @@ class _TourCard extends StatelessWidget {
 
   final TourStep step;
   final int index, count;
+  final BorderRadius corners;
   final VoidCallback onNext, onSkip;
   final VoidCallback? onBack;
 
@@ -299,12 +417,12 @@ class _TourCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final last = index == count - 1;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
+      constraints: const BoxConstraints(maxWidth: _cardMaxWidth),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: corners,
           boxShadow: const [
             BoxShadow(
               color: Color(0x26000000),
@@ -320,8 +438,8 @@ class _TourCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 36,
+                  height: 36,
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
@@ -330,9 +448,9 @@ class _TourCard extends StatelessWidget {
                       end: Alignment.bottomRight,
                     ),
                   ),
-                  child: Icon(step.icon, color: Colors.white, size: 22),
+                  child: Icon(step.icon, color: Colors.white, size: 20),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,12 +482,13 @@ class _TourCard extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFF79737B),
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: const Text('Skip'),
+                  child: const Text('Skip tour'),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(
               step.body,
               style: const TextStyle(
@@ -413,44 +532,19 @@ class _TourCard extends StatelessWidget {
                   ),
                 ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // The dots shrink rather than push the buttons off a small
-                // screen when a tour has many steps.
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < count; i++)
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              margin: const EdgeInsets.only(right: 5),
-                              width: i == index ? 18 : 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: i == index
-                                    ? authRed
-                                    : const Color(0xFFE3D6DC),
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (onBack != null)
+                if (onBack != null) ...[
                   TextButton(
                     key: const ValueKey('tour-back'),
                     onPressed: onBack,
                     style: TextButton.styleFrom(foregroundColor: authRed),
                     child: const Text('Back'),
                   ),
-                const SizedBox(width: 4),
+                  const SizedBox(width: 4),
+                ],
                 FilledButton(
                   key: const ValueKey('tour-next'),
                   onPressed: onNext,
