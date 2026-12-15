@@ -6,6 +6,7 @@ import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/profile/widgets/profile_identity_header.dart';
 import 'package:Highlanders/features/profile/widgets/profile_header_sliver.dart';
+import 'package:Highlanders/features/profile/widgets/followed_players_section.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
@@ -560,6 +561,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       inset: _pageInset(context),
       avatarBuilder: (radius) => _avatar(_person, radius),
       actions: _profileActions(context),
+      nameTrailing: FollowedPlayersButton(userId: widget.userId),
     );
   }
 

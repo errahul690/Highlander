@@ -250,8 +250,12 @@ class PostsApi {
     String id, {
     required String content,
     String? backgroundColor,
+    List<String>? images,
+    String? video,
   }) async {
     final body = <String, dynamic>{'content': content};
+    if (images != null) body['images'] = images;
+    if (video != null) body['video'] = video;
     if (backgroundColor != null && backgroundColor.isNotEmpty) {
       body['backgroundColor'] = backgroundColor;
     }
@@ -321,6 +325,14 @@ class PostsApi {
       method: 'POST',
       body: {'reason': reason, 'report_type': reportType},
     );
+  }
+
+  Future<List<Map<String, dynamic>>> listMyReports() async {
+    final response = await request('/api/user/posts/reported');
+    return (response['reports'] as List? ?? const [])
+        .whereType<Map>()
+        .map((report) => Map<String, dynamic>.from(report))
+        .toList();
   }
 
   Future<void> blockUser(String id) async {

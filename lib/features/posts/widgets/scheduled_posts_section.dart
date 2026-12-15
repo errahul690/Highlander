@@ -126,10 +126,7 @@ class _ScheduledPostsSectionState extends State<ScheduledPostsSection> {
             ),
           ),
         );
-        if (updated != null && mounted) {
-          _snack('Caption updated');
-          await _load();
-        }
+        if (updated != null && mounted) await _load();
       case 'delete':
         final sure = await showDialog<bool>(
           context: context,

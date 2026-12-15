@@ -1,5 +1,6 @@
 import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/theme/brand_colors.dart';
+import 'package:Highlanders/core/session/session.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -9,7 +10,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:Highlanders/shared/models/club_content.dart';
 import 'package:Highlanders/features/squad/screens/full_squad_screen.dart';
 import 'package:Highlanders/features/squad/screens/player_screen.dart';
+import 'package:Highlanders/features/squad/data/player_follow_updates.dart';
 import 'package:Highlanders/features/squad/widgets/squad_stage_background.dart';
+import 'package:Highlanders/features/posts/data/posts_api.dart';
 
 const _ink = Color(0xFF101014), _muted = Color(0xFF62626C);
 const _red = brandAccent,
@@ -56,6 +59,9 @@ class _SquadShowcaseState extends State<SquadShowcase>
   Timer? _timer;
   late final PageController _pager;
   late int _page;
+  final Set<String> _followedPlayerIds = {};
+  String? _savingFollowId;
+  bool _followStateLoaded = false;
   final _prefetched = <ImageProvider>{};
   List<Player> get _players =>
       _filter == 'ALL' ? _all : _all.where((p) => p.group == _filter).toList();
@@ -73,6 +79,64 @@ class _SquadShowcaseState extends State<SquadShowcase>
     _readPlayers();
     _page = _players.length < 2 ? 0 : _players.length * 1000 + _index;
     _pager = PageController(initialPage: _page, viewportFraction: .52);
+    _loadFollowedPlayers();
+  }
+
+  Future<void> _loadFollowedPlayers() async {
+    if (Session.token.isEmpty) {
+      _followStateLoaded = true;
+      return;
+    }
+    try {
+      final result = await PostsApi.instance.request('/api/player-follows/me');
+      if (!mounted) return;
+      setState(() {
+        _followedPlayerIds
+          ..clear()
+          ..addAll((result['data'] as List).map((id) => '$id'));
+      });
+    } catch (_) {
+      // Keep the follow action available if loading the current state fails.
+    } finally {
+      if (mounted) setState(() => _followStateLoaded = true);
+    }
+  }
+
+  Future<void> _toggleFollow(Player player) async {
+    if (Session.token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Log in to follow players.')),
+      );
+      return;
+    }
+    if (player.id.isEmpty || _savingFollowId != null) return;
+    final wasFollowing = _followedPlayerIds.contains(player.id);
+    setState(() => _savingFollowId = player.id);
+    try {
+      final result = await PostsApi.instance.request(
+        '/api/player-follows/${player.id}',
+        method: 'PUT',
+        body: {'following': !wasFollowing},
+      );
+      final data = result['data'] as Map;
+      PlayerFollowUpdates.notifyChanged();
+      if (!mounted) return;
+      setState(() {
+        if (data['following'] == true) {
+          _followedPlayerIds.add(player.id);
+        } else {
+          _followedPlayerIds.remove(player.id);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update follow status.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingFollowId = null);
+    }
   }
 
   void _readPlayers() {
@@ -422,6 +486,56 @@ class _SquadShowcaseState extends State<SquadShowcase>
     );
   }
 
+  Widget _followButton(Player player) {
+    final following = _followedPlayerIds.contains(player.id);
+    final saving = _savingFollowId == player.id;
+    final loading = !_followStateLoaded;
+    final activeColor = following ? const Color(0xFFF7E9ED) : _red;
+    final foregroundColor = following ? _red : Colors.white;
+    return SizedBox(
+      height: 38,
+      child: FilledButton(
+        key: ValueKey('squad-follow-${player.id}'),
+        onPressed: saving || loading ? null : () => _toggleFollow(player),
+        style: FilledButton.styleFrom(
+          backgroundColor: activeColor,
+          disabledBackgroundColor: activeColor.withValues(alpha: .72),
+          foregroundColor: foregroundColor,
+          disabledForegroundColor: foregroundColor,
+          minimumSize: Size.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(
+            fontFamily: clubFontFamily,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (saving || loading)
+              SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: foregroundColor,
+                ),
+              )
+            else
+              Icon(
+                following ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                size: 15,
+              ),
+            const SizedBox(width: 5),
+            Text(loading ? 'Loading' : following ? 'Following' : 'Follow'),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _tab(String category, String label) {
     final count = category == 'ALL'
         ? _all.length
@@ -658,49 +772,59 @@ class _SquadShowcaseState extends State<SquadShowcase>
                       border: Border.all(color: _line),
                     ),
                     padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
-                    child: Column(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if (first.isNotEmpty)
-                          Text(
-                            first.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: clubFontFamily,
-                              fontSize: 11,
-                              letterSpacing: 2,
-                              fontWeight: FontWeight.w600,
-                              color: _muted,
-                            ),
-                          ),
-                        Text(
-                          last.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: clubFontFamily,
-                            fontSize: 20,
-                            height: 1.05,
-                            fontWeight: FontWeight.w900,
-                            color: _ink,
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (first.isNotEmpty)
+                                Text(
+                                  first.toUpperCase(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: clubFontFamily,
+                                    fontSize: 11,
+                                    letterSpacing: 2,
+                                    fontWeight: FontWeight.w600,
+                                    color: _muted,
+                                  ),
+                                ),
+                              Text(
+                                last.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: clubFontFamily,
+                                  fontSize: 20,
+                                  height: 1.05,
+                                  fontWeight: FontWeight.w900,
+                                  color: _ink,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                player.position.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: clubFontFamily,
+                                  fontSize: 10,
+                                  letterSpacing: 2,
+                                  fontWeight: FontWeight.w800,
+                                  color: _gold,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          player.position.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: clubFontFamily,
-                            fontSize: 10,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.w800,
-                            color: _gold,
-                          ),
-                        ),
+                        const SizedBox(width: 8),
+                        _followButton(player),
                       ],
                     ),
                   ),

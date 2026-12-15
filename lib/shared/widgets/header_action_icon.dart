@@ -9,11 +9,13 @@ class ClubHeaderIcon extends StatefulWidget {
     required this.icon,
     this.pulse = false,
     this.unreadCount = 0,
+    this.size = 22,
   });
 
   final IconData icon;
   final bool pulse;
   final int unreadCount;
+  final double size;
 
   @override
   State<ClubHeaderIcon> createState() => _ClubHeaderIconState();
@@ -81,7 +83,7 @@ class _ClubHeaderIconState extends State<ClubHeaderIcon>
                 alignment: Alignment.topCenter,
                 child: Transform.scale(
                   scale: 1 + pulse * .08,
-                  child: Icon(widget.icon, size: 22, color: Colors.white),
+                  child: Icon(widget.icon, size: widget.size, color: Colors.white),
                 ),
               ),
             ),

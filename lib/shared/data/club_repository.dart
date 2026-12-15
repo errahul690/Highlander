@@ -161,6 +161,7 @@ class ClubRepository {
           final parsed = (jsonDecode(futures[0].body) as List)
               .map(
                 (row) => Player(
+                  id: '${row['_id'] ?? row['id'] ?? ''}',
                   name: '${row['display_name'] ?? ''}',
                   jersey: '${row['jersey'] ?? ''}'.trim(),
                   position:

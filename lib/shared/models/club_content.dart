@@ -1,5 +1,6 @@
 class Player {
   const Player({
+    this.id = '',
     required this.name,
     required this.jersey,
     required this.position,
@@ -14,6 +15,7 @@ class Player {
   });
 
   final String name;
+  final String id;
   // Older API records contain numbers; newer records also support text labels.
   final Object jersey;
   final String position;

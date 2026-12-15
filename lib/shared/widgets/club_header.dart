@@ -191,7 +191,7 @@ class ClubHeader extends StatelessWidget implements PreferredSizeWidget {
               onPressed: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
-              icon: const ClubHeaderIcon(icon: Icons.search_rounded),
+              icon: const ClubHeaderIcon(icon: Icons.search_rounded, size: 26),
             ),
           if (showSupport) const CustomerSupportButton(),
           if (showNotifications)

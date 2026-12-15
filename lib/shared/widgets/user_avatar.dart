@@ -126,29 +126,36 @@ class JerseyAvatarFallback extends StatelessWidget {
     final last = parts.length > 1 ? parts.last.characters.firstOrNull : null;
     final initials = last == null ? first : '$first$last';
 
-    return Center(
-      child: FractionallySizedBox(
-        widthFactor: .94,
-        heightFactor: .94,
-        child: FittedBox(
-          child: SizedBox.square(
-            dimension: 72,
-            child: CustomPaint(
-              painter: const _JerseyPainter(),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 19, 18, 8),
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      initials.toUpperCase(),
-                      maxLines: 1,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: clubFontFamily,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: .5,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: clubRed.withValues(alpha: .08),
+        border: Border.all(color: clubRed.withValues(alpha: .18)),
+      ),
+      child: Center(
+        child: FractionallySizedBox(
+          widthFactor: .82,
+          heightFactor: .82,
+          child: FittedBox(
+            child: SizedBox.square(
+              dimension: 72,
+              child: CustomPaint(
+                painter: const _JerseyPainter(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 19, 18, 8),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        initials.toUpperCase(),
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontFamily: clubFontFamily,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .5,
+                        ),
                       ),
                     ),
                   ),

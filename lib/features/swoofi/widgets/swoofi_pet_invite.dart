@@ -62,8 +62,9 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
   late final Listenable _motion = Listenable.merge([_intro, _expand]);
   final _closeFocus = FocusNode();
   bool _started = false;
-  bool _dismissed = false;
   bool _expanded = false;
+  bool _closing = false;
+  bool _autoDismissed = false;
   bool _active = true;
   bool _visible = true;
   bool _reduceMotion = false;
@@ -125,7 +126,7 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
   }
 
   void _resume() {
-    if (!mounted || _dismissed) return;
+    if (!mounted) return;
     if (!_active ||
         !_visible ||
         !_artworkReady ||
@@ -134,12 +135,19 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
       _expand.stop(canceled: false);
       return;
     }
+    if (_closing) {
+      if (_expand.value > 0 && !_expand.isAnimating) _expand.reverse();
+      return;
+    }
+    if (_expanded) {
+      if (_expand.value < 1 && !_expand.isAnimating) _expand.forward();
+      return;
+    }
+    if (_autoDismissed) return;
     if (!widget.trigger.value) return;
     if (!_started) setState(() => _started = true);
     if (_reduceMotion) {
       _open();
-    } else if (_expanded) {
-      if (_expand.value < 1 && !_expand.isAnimating) _expand.forward();
     } else if (_intro.isCompleted) {
       _open();
     } else if (!_intro.isAnimating) {
@@ -152,16 +160,20 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
   }
 
   void _expandedStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _closing) {
+      if (mounted) setState(() => _closing = false);
+      return;
+    }
     if (status != AnimationStatus.completed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_dismissed && _active && _visible) {
+      if (mounted && _expanded && _active && _visible) {
         _closeFocus.requestFocus();
       }
     });
   }
 
   void _open() {
-    if (!mounted || _dismissed || !_active || !_visible) return;
+    if (!mounted || !_active || !_visible || _closing) return;
     _intro.stop(canceled: false);
     if (!_expanded) setState(() => _expanded = true);
     if (_reduceMotion) {
@@ -172,11 +184,20 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
   }
 
   void _dismiss() {
-    if (_dismissed) return;
+    if (!_expanded || _closing) return;
     _intro.stop(canceled: false);
-    _expand.stop(canceled: false);
     _closeFocus.unfocus();
-    setState(() => _dismissed = true);
+    _autoDismissed = true;
+    setState(() {
+      _expanded = false;
+      _closing = true;
+    });
+    if (_reduceMotion || _expand.value == 0) {
+      _expand.value = 0;
+      if (mounted) setState(() => _closing = false);
+    } else {
+      _expand.reverse();
+    }
   }
 
   @override
@@ -198,7 +219,7 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_expanded || _dismissed,
+    canPop: !_expanded && !_closing,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _dismiss();
     },
@@ -220,6 +241,12 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
             math.min(236, size.width - 32),
             64,
           );
+          final compactAvatar = Rect.fromLTWH(
+            compact.left,
+            compact.top,
+            64,
+            64,
+          );
           final full = Rect.fromLTWH(
             (size.width - width) / 2,
             safe.top + 16 + (available - height) / 2,
@@ -227,9 +254,10 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
             height,
           );
           final progress = Curves.easeInOutCubic.transform(_expand.value);
-          final rect = Rect.lerp(compact, full, progress)!;
+          final collapsed = _autoDismissed ? compactAvatar : compact;
+          final rect = Rect.lerp(collapsed, full, progress)!;
           final elapsed = _intro.value * _introMs;
-          final entry = _expanded
+          final entry = _expanded || _closing
               ? 1.0
               : Curves.easeInOutCubic.transform(
                   (elapsed / _slideMs).clamp(0, 1),
@@ -247,14 +275,14 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
             fit: StackFit.expand,
             children: [
               ExcludeSemantics(
-                excluding: _expanded && !_dismissed,
+                excluding: _expanded || _closing,
                 child: AbsorbPointer(
-                  absorbing: _expanded && !_dismissed,
+                  absorbing: _expanded || _closing,
                   child: child,
                 ),
               ),
-              if (_started && !_dismissed) ...[
-                if (_expanded)
+              if (_started) ...[
+                if (_expanded || _closing)
                   Positioned.fill(
                     child: GestureDetector(
                       key: const ValueKey('swoofi-invite-backdrop'),
@@ -344,7 +372,7 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
                                   progress,
                                 ),
                                 child: GestureDetector(
-                                  onTap: _expanded ? null : _open,
+                                  onTap: _expanded || _closing ? null : _open,
                                   child: Stack(
                                     clipBehavior: Clip.none,
                                     children: [
@@ -423,7 +451,9 @@ class _SwoofiPetInviteState extends State<SwoofiPetInvite>
                                           ),
                                         ),
                                       ),
-                                      if (!_expanded && letters > 0)
+                                      if (!_expanded &&
+                                          !_autoDismissed &&
+                                          letters > 0)
                                         Positioned(
                                           left: 66,
                                           right: 0,

@@ -14,6 +14,7 @@ import 'package:Highlanders/features/feed/data/feed_store.dart';
 import 'package:Highlanders/core/notifications/message_alerts.dart';
 import 'package:Highlanders/features/settings/services/legal_documents.dart';
 import 'package:Highlanders/features/settings/screens/blocked_users_screen.dart';
+import 'package:Highlanders/features/settings/screens/reported_posts_screen.dart';
 import 'package:Highlanders/features/chat/screens/chat_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/follow_settings_screen.dart';
 import 'package:Highlanders/features/community/screens/follow_requests_screen.dart';
@@ -81,6 +82,14 @@ class SettingsScreen extends StatelessWidget {
               title: 'Blocked users',
               subtitle: 'Manage accounts you’ve blocked',
               onTap: () => _open(context, const BlockedUsersScreen()),
+            ),
+            _SettingsTile(
+              key: const ValueKey('settings-reported-posts'),
+              icon: Icons.flag_outlined,
+              iconColor: brandAccent,
+              title: 'Reported Posts',
+              subtitle: 'View reports you submitted and their status',
+              onTap: () => _open(context, const ReportedPostsScreen()),
             ),
 
             const SizedBox(height: 24),

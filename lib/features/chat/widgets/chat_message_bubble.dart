@@ -132,7 +132,11 @@ class ChatMessageBubble extends StatelessWidget {
         child: DefaultTextStyle(
           style: const TextStyle(
             fontFamily: clubFontFamily,
-            fontFamilyFallback: ['Segoe UI Emoji'],
+            fontFamilyFallback: const [
+              'Noto Color Emoji',
+              'Apple Color Emoji',
+              'Segoe UI Emoji',
+            ],
             fontSize: 16,
             height: 1.35,
             fontWeight: FontWeight.w400,

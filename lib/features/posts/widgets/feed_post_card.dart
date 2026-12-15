@@ -128,13 +128,9 @@ class _FeedPostCardState extends State<FeedPostCard> {
   }
 
   Future<void> _showEditDialog() async {
-    final messenger = ScaffoldMessenger.of(context);
     final updated = await openEditPost(context, _post);
     if (updated == null || !mounted) return;
     setState(() => _post = updated);
-    messenger.showSnackBar(
-      AppSnackBar(content: Text('Post updated successfully')),
-    );
     widget.onChanged?.call();
   }
 
@@ -1049,7 +1045,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
     return Container(
       key: ValueKey('post-card-${_post['_id']}'),
       padding: insetReposted
-          ? const EdgeInsets.fromLTRB(14, 10, 14, 4)
+          ? const EdgeInsets.fromLTRB(8, 10, 8, 4)
           : widget.subtleSurface
           ? EdgeInsets.fromLTRB(4, 10, 4, widget.showActions ? 2 : 4)
           : EdgeInsets.fromLTRB(4, 8, 4, widget.showActions ? 2 : 10),
@@ -1378,9 +1374,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                                   : const Color(0xFFF5F4F3),
                               child: _postImage(
                                 images.first,
-                                fit: insetReposted
-                                    ? BoxFit.contain
-                                    : BoxFit.cover,
+                                fit: BoxFit.cover,
                               ),
                             ),
                           ),
@@ -1391,7 +1385,7 @@ class _FeedPostCardState extends State<FeedPostCard> {
                         borderRadius: widget.subtleSurface ? 15 : 18,
                         imageBuilder: (src) => _postImage(
                           src,
-                          fit: insetReposted ? BoxFit.contain : BoxFit.cover,
+                          fit: BoxFit.cover,
                         ),
                         isDark: isDarkBg,
                         onPhotoTap: (index) {
@@ -1449,7 +1443,6 @@ class _FeedPostCardState extends State<FeedPostCard> {
                 ),
               ),
             if (widget.showActions) ...[
-              const SizedBox(height: 2),
               _postActionBar(context, official: official, color: actionColor),
             ],
           ])

@@ -462,29 +462,50 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   Widget _statCard(int index) {
     final selected = _friendTab == index;
-    return Material(
-      color: selected ? brandAccentLight : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 340),
+      curve: Curves.easeInOutCubic,
+      decoration: BoxDecoration(
+        gradient: selected
+            ? const LinearGradient(
+                colors: [Color(0xFFFFF5F7), Color(0xFFF8E7ED)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              )
+            : null,
+        color: selected ? null : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
           color: selected ? brandAccent : const Color(0xFFF0ECEE),
           width: selected ? 1.4 : 1,
         ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: brandAccent.withValues(alpha: .12),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : const [],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
         key: ValueKey('friends-relation-${_relations[index]}'),
         onTap: () => setState(() {
           _friendTab = index;
           unawaited(_loadPeople(index));
         }),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
           child: Row(
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: selected ? brandAccent : const Color(0xFFF5F2F4),
                   shape: BoxShape.circle,
@@ -493,7 +514,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                   index == 0
                       ? Icons.person_add_alt_1_rounded
                       : Icons.groups_rounded,
-                  size: 19,
+                  size: 20,
                   color: selected ? Colors.white : const Color(0xFF6E6875),
                 ),
               ),
@@ -505,7 +526,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                     Text(
                       '${_counts?[_relations[index]] ?? '—'}',
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                         color: selected ? brandAccent : const Color(0xFF1C1B22),
                         height: 1.1,
@@ -513,16 +534,25 @@ class _FriendsScreenState extends State<FriendsScreen>
                     ),
                     Text(
                       index == 0 ? 'Following' : 'Followers',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                         color: Color(0xFF8A8590),
                       ),
                     ),
                   ],
                 ),
               ),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.arrow_forward_ios_rounded,
+                size: selected ? 17 : 13,
+                color: selected ? brandAccent : const Color(0xFFB0AAB2),
+              ),
             ],
           ),
+        ),
         ),
       ),
     );

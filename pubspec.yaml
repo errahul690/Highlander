@@ -113,6 +113,7 @@ flutter:
     - assets/images/header-logo.png
     - assets/images/store-update-artwork.png
     - assets/images/header-background.png
+    - assets/images/chat-background.png
     - assets/images/header-edge.png
     - assets/images/feed-background.png
     - assets/images/welcome-background.jpg

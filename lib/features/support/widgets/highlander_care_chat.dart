@@ -1,4 +1,5 @@
 import 'package:Highlanders/shared/widgets/app_popup_menu.dart';
+import 'package:Highlanders/shared/widgets/chat_header_background.dart';
 import 'package:Highlanders/core/theme/brand_colors.dart';
 
 import 'package:flutter/material.dart';
@@ -102,6 +103,9 @@ class HighlanderCareChat extends StatelessWidget {
           appBarOverride ??
           ClubHeader(
             title: name,
+            background: const ChatHeaderBackground(),
+            toolbarContentOffset: Offset.zero,
+            toolbarHeight: 50,
             showSearch: false,
             showSupport: false,
             showNotifications: false,

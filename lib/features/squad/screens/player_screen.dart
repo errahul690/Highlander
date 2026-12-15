@@ -1,17 +1,86 @@
 import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:Highlanders/features/posts/data/posts_api.dart';
+import 'package:Highlanders/core/session/session.dart';
+import 'package:Highlanders/features/squad/data/player_follow_updates.dart';
 
 import 'package:Highlanders/shared/models/club_content.dart';
 import 'package:Highlanders/shared/widgets/club_bar.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 
-class PlayerScreen extends StatelessWidget {
+class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.player});
 
   final Player player;
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen> {
   static const _red = brandAccent;
   static const _paper = Color(0xFFFBF7F6);
+  Player get player => widget.player;
+  bool _following = false, _busy = false;
+  int _followers = 0;
+  @override
+  void initState() {
+    super.initState();
+    _loadFollow();
+  }
+
+  Future<void> _loadFollow() async {
+    if (player.id.isEmpty) return;
+    try {
+      List followed = const [];
+      if (Session.token.isNotEmpty) {
+        final followedResult = await PostsApi.instance.request(
+          '/api/player-follows/me',
+        );
+        followed = followedResult['data'] as List;
+      }
+      final countsResult = await PostsApi.instance.request(
+        '/api/player-follows/counts?ids=${player.id}',
+      );
+      final counts = countsResult['data'] as Map;
+      if (mounted)
+        setState(() {
+          _following = followed.map((e) => '$e').contains(player.id);
+          _followers = (counts[player.id] as num?)?.toInt() ?? 0;
+        });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFollow() async {
+    if (Session.token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Log in to follow players.')),
+      );
+      return;
+    }
+    if (player.id.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final result = await PostsApi.instance.request(
+        '/api/player-follows/${player.id}',
+        method: 'PUT',
+        body: {'following': !_following},
+      );
+      final data = result['data'] as Map;
+      if (mounted)
+        setState(() {
+          _following = data['following'] == true;
+          _followers = (data['count'] as num?)?.toInt() ?? _followers;
+        });
+      PlayerFollowUpdates.notifyChanged();
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,17 +149,64 @@ class PlayerScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  player.name,
-                  key: const ValueKey('player-profile-name'),
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 38,
-                    height: 1.03,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        player.name,
+                        key: const ValueKey('player-profile-name'),
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 28,
+                          height: 1.08,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      key: const ValueKey('player-follow-button'),
+                      onPressed: _busy ? null : _toggleFollow,
+                      icon: _busy
+                          ? SizedBox.square(
+                              dimension: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _red,
+                              ),
+                            )
+                          : Icon(
+                              _following
+                                  ? Icons.check_rounded
+                                  : Icons.person_add_alt_1_rounded,
+                              size: 17,
+                            ),
+                      label: Text(_following ? 'Following' : 'Follow'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _red,
+                        backgroundColor: _following
+                            ? const Color(0xFFF4E2E5)
+                            : Colors.white,
+                        side: const BorderSide(color: _red, width: 1.2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
                   runSpacing: 8,
@@ -222,7 +338,7 @@ class _PlayerInfoRow extends StatelessWidget {
           width: 32,
           height: 32,
           child: jersey == null
-              ? Icon(icon, color: PlayerScreen._red, size: 27)
+              ? Icon(icon, color: _PlayerScreenState._red, size: 27)
               : CustomPaint(painter: _JerseyIcon(jersey!)),
         ),
         const SizedBox(width: 16),
@@ -284,7 +400,7 @@ class _JerseyIcon extends CustomPainter {
         ..quadraticBezierTo(16, 10, 10, 3)
         ..close(),
       Paint()
-        ..color = PlayerScreen._red
+        ..color = _PlayerScreenState._red
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6
         ..strokeJoin = StrokeJoin.round,
@@ -296,7 +412,7 @@ class _JerseyIcon extends CustomPainter {
           fontFamily: clubFontFamily,
           fontSize: 10,
           fontWeight: FontWeight.w700,
-          color: PlayerScreen._red,
+          color: _PlayerScreenState._red,
         ),
       ),
       textDirection: TextDirection.ltr,

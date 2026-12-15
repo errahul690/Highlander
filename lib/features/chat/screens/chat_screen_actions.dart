@@ -31,6 +31,7 @@ extension _ChatActions on _ChatScreenState {
       .toList();
 
   Future<void> _loadChatOptions() async {
+    if (_preview) return;
     final version = ++_optionsVersion;
     try {
       final result = await CommunityApi.instance.request(
@@ -382,7 +383,7 @@ extension _ChatActions on _ChatScreenState {
         highlightColor: Colors.white24,
       ),
     );
-    final height = const ClubHeader(title: '').preferredSize.height;
+    const height = 52.0;
     // The maroon backdrop is its own box around the AppBar, so it always
     // paints behind the white icons (the chat body scrolls behind the bar).
     return PreferredSize(

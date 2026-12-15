@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:Highlanders/core/theme/theme.dart';
 
 /// What the user chose in [ChatImageEditScreen]: clockwise quarter turns and
 /// a crop box in 0–1 fractions of the turned photo.
@@ -37,10 +38,12 @@ class ChatImageEditScreen extends StatefulWidget {
     super.key,
     required this.path,
     this.initial = const ChatImageEdit(),
+    this.useAppTheme = false,
   });
 
   final String path;
   final ChatImageEdit initial;
+  final bool useAppTheme;
 
   @override
   State<ChatImageEditScreen> createState() => _ChatImageEditScreenState();
@@ -167,10 +170,11 @@ class _ChatImageEditScreenState extends State<ChatImageEditScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     key: const ValueKey('chat-image-edit'),
-    backgroundColor: Colors.black,
+    backgroundColor: widget.useAppTheme ? clubCloud : Colors.black,
     appBar: AppBar(
-      backgroundColor: Colors.black,
-      foregroundColor: Colors.white,
+      backgroundColor: widget.useAppTheme ? Colors.white : Colors.black,
+      foregroundColor: widget.useAppTheme ? clubInk : Colors.white,
+      surfaceTintColor: Colors.transparent,
       leading: IconButton(
         tooltip: 'Cancel',
         icon: const Icon(Icons.close),
@@ -181,7 +185,9 @@ class _ChatImageEditScreenState extends State<ChatImageEditScreen> {
           onPressed: _edit.isOriginal
               ? null
               : () => setState(() => _edit = const ChatImageEdit()),
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          style: TextButton.styleFrom(
+            foregroundColor: widget.useAppTheme ? clubRed : Colors.white,
+          ),
           child: const Text('Reset'),
         ),
       ],
@@ -232,7 +238,7 @@ class _ChatImageEditScreenState extends State<ChatImageEditScreen> {
                 IconButton(
                   key: const ValueKey('chat-image-edit-rotate'),
                   tooltip: 'Rotate',
-                  color: Colors.white,
+                  color: widget.useAppTheme ? clubRed : Colors.white,
                   iconSize: 28,
                   onPressed: () =>
                       setState(() => _edit = _edit.turnedAnticlockwise()),
@@ -240,6 +246,13 @@ class _ChatImageEditScreenState extends State<ChatImageEditScreen> {
                 ),
                 const Spacer(),
                 FilledButton(
+                  style: widget.useAppTheme
+                      ? authButtonStyle().copyWith(
+                          minimumSize: const WidgetStatePropertyAll(
+                            Size(100, 48),
+                          ),
+                        )
+                      : null,
                   key: const ValueKey('chat-image-edit-done'),
                   onPressed: () => Navigator.pop(context, _edit),
                   child: const Text('Done'),

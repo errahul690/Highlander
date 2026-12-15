@@ -14,7 +14,6 @@ import 'package:Highlanders/features/community/screens/community_screen.dart';
 import 'package:Highlanders/features/gallery/screens/photo_viewer_screen.dart';
 import 'package:Highlanders/features/profile/screens/user_profile_screen.dart';
 import 'package:Highlanders/shared/widgets/app_snack_bar.dart';
-import 'package:Highlanders/shared/widgets/club_header.dart';
 import 'package:Highlanders/shared/widgets/club_page_body.dart';
 import 'package:Highlanders/shared/widgets/user_avatar.dart';
 
@@ -49,6 +48,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
   Map<String, dynamic>? _contact;
   String? _error;
   bool _loading = true;
+  bool _openingSupport = false;
   List<Map<String, dynamic>> _media = [];
   bool _moreMedia = false;
 
@@ -74,6 +74,11 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
   }
 
   Future<void> _load() async {
+    if (mounted)
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
     try {
       final data = await CommunityApi.instance.request(
         '/direct/contact?${Uri(queryParameters: {'email': widget.email}).query}',
@@ -123,6 +128,70 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
   String _absolute(String url) => url.startsWith('/')
       ? Uri.parse(OtpApi.apiBase).resolve(url).toString()
       : url;
+
+  Widget _unavailable() => SafeArea(
+    child: Column(
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            tooltip: 'Back',
+            onPressed: () => Navigator.maybePop(context),
+            color: _accent,
+            icon: const Icon(Icons.arrow_back),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.person_off_outlined, size: 52, color: _muted),
+              const SizedBox(height: 12),
+              const Text(
+                'Contact unavailable',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _error ?? 'This account could not be found.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _muted),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: _openingSupport ? null : _openSupport,
+                child: const Text('Connect with Admin'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _openSupport() async {
+    setState(() => _openingSupport = true);
+    try {
+      final contact = await CommunityApi.instance.request('/support-contact');
+      if (!mounted || contact is! Map) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(
+            title: '${contact['name'] ?? 'Support Hub'}',
+            recipientEmail: '${contact['email']}',
+            isCare: false,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _openingSupport = false);
+    }
+  }
 
   void _viewPhoto() {
     if (_image.isEmpty) return;
@@ -250,10 +319,14 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
     Color? color,
     Widget? trailing,
     Key? key,
+    bool compact = false,
   }) => ListTile(
     key: key,
     onTap: onTap,
     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+    dense: compact,
+    visualDensity: compact ? const VisualDensity(vertical: -2) : null,
+    minVerticalPadding: compact ? 0 : null,
     leading: Icon(icon, color: color ?? const Color(0xFF596275), size: 24),
     title: Text(title, style: TextStyle(fontSize: 16, color: color)),
     subtitle: subtitle == null
@@ -300,10 +373,9 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
   Widget _header() {
     final location = '${_person['location'] ?? ''}'.trim();
     final phone = '${_person['maskedPhone'] ?? ''}'.trim();
-    final hasProfile = '${_person['_id'] ?? ''}'.isNotEmpty;
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       color: Colors.white,
       child: Column(
         children: [
@@ -317,15 +389,15 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 email: widget.email,
                 name: _name,
                 image: _image,
-                radius: 56,
+                radius: 82,
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
             _name,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w500),
           ),
           if (phone.isNotEmpty) ...[
             const SizedBox(height: 4),
@@ -348,14 +420,6 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               ],
             ),
           ],
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              if (hasProfile)
-                _quickAction(Icons.person_outline, 'Profile', _openProfile),
-              _quickAction(Icons.search, 'Search', () => _chatAction('search')),
-            ],
-          ),
         ],
       ),
     );
@@ -376,56 +440,58 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
     ]);
   }
 
-  Widget _mediaCard() => _card([
-    InkWell(
-      onTap: () => _chatAction('media'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
-        child: Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Media, links and docs',
-                style: TextStyle(color: _muted, fontSize: 14),
+  Widget _mediaCard() => _media.isEmpty
+      ? const SizedBox.shrink()
+      : _card([
+          InkWell(
+            onTap: () => _chatAction('media'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Media, links and docs',
+                      style: TextStyle(color: _muted, fontSize: 14),
+                    ),
+                  ),
+                  if (_media.isNotEmpty)
+                    Text(
+                      _moreMedia ? '${_media.length}+' : '${_media.length}',
+                      style: const TextStyle(color: _muted, fontSize: 14),
+                    ),
+                  const Icon(Icons.chevron_right, color: _muted),
+                ],
               ),
             ),
-            if (_media.isNotEmpty)
-              Text(
-                _moreMedia ? '${_media.length}+' : '${_media.length}',
-                style: const TextStyle(color: _muted, fontSize: 14),
+          ),
+          if (_media.isNotEmpty)
+            SizedBox(
+              height: 132,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                itemCount: _media.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                itemBuilder: (context, index) {
+                  final message = _media[index];
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: ChatMediaImage(
+                      key: ValueKey('contact-media-${message['_id']}'),
+                      url: chatPhotoUrl(message),
+                      thumbnail: '${message['attachmentThumbnail'] ?? ''}',
+                      preview: '${message['attachmentPreview'] ?? ''}',
+                      width: 112,
+                      height: 112,
+                      openOnTap: true,
+                      compact: true,
+                    ),
+                  );
+                },
               ),
-            const Icon(Icons.chevron_right, color: _muted),
-          ],
-        ),
-      ),
-    ),
-    if (_media.isNotEmpty)
-      SizedBox(
-        height: 96,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          itemCount: _media.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 6),
-          itemBuilder: (context, index) {
-            final message = _media[index];
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: ChatMediaImage(
-                key: ValueKey('contact-media-${message['_id']}'),
-                url: chatPhotoUrl(message),
-                thumbnail: '${message['attachmentThumbnail'] ?? ''}',
-                preview: '${message['attachmentPreview'] ?? ''}',
-                width: 82,
-                height: 82,
-                openOnTap: true,
-                compact: true,
-              ),
-            );
-          },
-        ),
-      ),
-  ]);
+            ),
+        ]);
 
   Widget _commonGroups() {
     final groups = _groups;
@@ -510,22 +576,56 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
 
   @override
   Widget build(BuildContext context) => ClubScaffold(
-    backgroundColor: const Color(0xFFF4F3F7),
+    backgroundColor: Colors.white,
     scrollBehindHeader: false,
-    appBar: const ClubHeader(
-      title: 'Contact info',
-      showBack: true,
-      showSearch: false,
-      showSupport: false,
-      uppercaseTitle: false,
-    ),
+    appBar: null,
     body: _loading && _contact == null
         ? const Center(child: CircularProgressIndicator())
+        : _contact == null
+        ? _unavailable()
         : ListView(
             key: const ValueKey('contact-info'),
             padding: const EdgeInsets.only(bottom: 28),
             children: [
+              SizedBox(
+                height: 36 + MediaQuery.paddingOf(context).top,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Transform.translate(
+                      offset: const Offset(0, 8),
+                      child: IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.maybePop(context),
+                        color: _accent,
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                    ),
+                    const Spacer(),
+                    Transform.translate(
+                      offset: const Offset(0, 8),
+                      child: PopupMenuButton<String>(
+                        tooltip: 'More options',
+                        color: Colors.white,
+                        icon: const Icon(Icons.more_vert, color: _accent),
+                        onSelected: (value) {
+                          if (value == 'block') _chatAction('block');
+                          if (value == 'report') _chatAction('report');
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'block', child: Text('Block')),
+                          PopupMenuItem(value: 'report', child: Text('Report')),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               _header(),
+              const ColoredBox(
+                color: Color(0xFFF3F2F5),
+                child: SizedBox(height: 8),
+              ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
@@ -548,7 +648,10 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                   ),
                 ),
               _about(),
-              _mediaCard(),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: _mediaCard(),
+              ),
               _card([
                 _row(
                   icon: Icons.star_outline_rounded,
@@ -580,12 +683,14 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               _card([
                 _row(
                   key: const ValueKey('contact-block'),
+                  compact: true,
                   icon: _blocked ? Icons.lock_open_rounded : Icons.block,
                   title: _blocked ? 'Unblock $_name' : 'Block $_name',
                   color: _danger,
                   onTap: () => _chatAction('block'),
                 ),
                 _row(
+                  compact: true,
                   icon: Icons.delete_sweep_outlined,
                   title: 'Clear chat',
                   color: _danger,

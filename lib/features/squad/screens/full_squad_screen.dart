@@ -2,12 +2,15 @@ import 'package:Highlanders/shared/widgets/club_page_body.dart';
 
 import 'package:flutter/material.dart';
 
+import 'package:Highlanders/core/session/session.dart';
 import 'package:Highlanders/shared/data/club_repository.dart';
 import 'package:Highlanders/shared/models/club_content.dart';
 import 'package:Highlanders/core/theme/theme.dart';
 import 'package:Highlanders/shared/widgets/club_bar.dart';
 import 'package:Highlanders/features/squad/widgets/squad_load_state.dart';
 import 'package:Highlanders/features/squad/screens/player_screen.dart';
+import 'package:Highlanders/features/posts/data/posts_api.dart';
+import 'package:Highlanders/features/squad/data/player_follow_updates.dart';
 
 const _filters = [
   'ALL',
@@ -30,11 +33,73 @@ class _FullSquadScreenState extends State<FullSquadScreen> {
   String _query = '';
   final TextEditingController _searchCtrl = TextEditingController();
   late Future<ClubContent> _content;
+  final Set<String> _followedPlayerIds = {};
+  String? _savingFollowId;
+  bool _followStateLoaded = false;
 
   @override
   void initState() {
     super.initState();
     _content = ClubRepository.instance.load();
+    _loadFollowedPlayers();
+  }
+
+  Future<void> _loadFollowedPlayers() async {
+    if (Session.token.isEmpty) {
+      if (mounted) setState(() => _followStateLoaded = true);
+      return;
+    }
+    try {
+      final result = await PostsApi.instance.request('/api/player-follows/me');
+      if (!mounted) return;
+      final ids = result['data'];
+      setState(() {
+        _followedPlayerIds
+          ..clear()
+          ..addAll(ids is List ? ids.map((id) => '$id') : const <String>[]);
+      });
+    } catch (_) {
+      // Keep the follow action available when the status lookup fails.
+    } finally {
+      if (mounted) setState(() => _followStateLoaded = true);
+    }
+  }
+
+  Future<void> _toggleFollow(Player player) async {
+    if (Session.token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Log in to follow players.')),
+      );
+      return;
+    }
+    if (player.id.isEmpty || _savingFollowId != null) return;
+    final wasFollowing = _followedPlayerIds.contains(player.id);
+    setState(() => _savingFollowId = player.id);
+    try {
+      final result = await PostsApi.instance.request(
+        '/api/player-follows/${player.id}',
+        method: 'PUT',
+        body: {'following': !wasFollowing},
+      );
+      final data = result['data'];
+      PlayerFollowUpdates.notifyChanged();
+      if (!mounted) return;
+      setState(() {
+        if (data is Map && data['following'] == true) {
+          _followedPlayerIds.add(player.id);
+        } else {
+          _followedPlayerIds.remove(player.id);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update follow status.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingFollowId = null);
+    }
   }
 
   Future<void> _refresh() async {
@@ -265,7 +330,13 @@ class _FullSquadScreenState extends State<FullSquadScreen> {
                           itemCount: players.length,
                           itemBuilder: (context, index) {
                             final player = players[index];
-                            return _FullSquadPlayerCard(player: player);
+                            return _FullSquadPlayerCard(
+                              player: player,
+                              following: _followedPlayerIds.contains(player.id),
+                              followLoading: !_followStateLoaded,
+                              saving: _savingFollowId == player.id,
+                              onToggleFollow: () => _toggleFollow(player),
+                            );
                           },
                         ),
                 ),
@@ -279,9 +350,19 @@ class _FullSquadScreenState extends State<FullSquadScreen> {
 }
 
 class _FullSquadPlayerCard extends StatelessWidget {
-  const _FullSquadPlayerCard({required this.player});
+  const _FullSquadPlayerCard({
+    required this.player,
+    required this.following,
+    required this.followLoading,
+    required this.saving,
+    required this.onToggleFollow,
+  });
 
   final Player player;
+  final bool following;
+  final bool followLoading;
+  final bool saving;
+  final VoidCallback onToggleFollow;
 
   @override
   Widget build(BuildContext context) {
@@ -316,7 +397,7 @@ class _FullSquadPlayerCard extends StatelessWidget {
 
                 const SizedBox(width: 14),
 
-                // Player Details (Name, Position & Nationality)
+                // Player details with the follow action
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,7 +416,7 @@ class _FullSquadPlayerCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${player.position.toUpperCase()} · ${player.nationality}',
+                        '${player.position.toUpperCase()} | #${player.jerseyLabel}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -350,16 +431,7 @@ class _FullSquadPlayerCard extends StatelessWidget {
                 ),
 
                 const SizedBox(width: 8),
-
-                // Jersey Number
-                Text(
-                  player.jerseyLabel,
-                  style: const TextStyle(
-                    color: clubRed,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 20,
-                  ),
-                ),
+                _followButton(),
 
                 const SizedBox(width: 8),
 
@@ -372,6 +444,48 @@ class _FullSquadPlayerCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _followButton() {
+    final background = following ? const Color(0xFFF7E9ED) : clubRed;
+    final foreground = following ? clubRed : Colors.white;
+    return SizedBox(
+      height: 30,
+      child: FilledButton(
+        onPressed: saving || followLoading ? null : onToggleFollow,
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          disabledBackgroundColor: background.withValues(alpha: .72),
+          foregroundColor: foreground,
+          disabledForegroundColor: foreground,
+          minimumSize: Size.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (saving || followLoading)
+              SizedBox.square(
+                dimension: 12,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: foreground,
+                ),
+              )
+            else
+              Icon(
+                following ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                size: 14,
+              ),
+            const SizedBox(width: 4),
+            Text(followLoading ? 'Loading' : following ? 'Following' : 'Follow'),
+          ],
         ),
       ),
     );

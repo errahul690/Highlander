@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import 'package:Highlanders/features/profile/widgets/profile_identity_header.dart';
 import 'package:Highlanders/features/profile/widgets/profile_header_sliver.dart';
+import 'package:Highlanders/features/profile/widgets/followed_players_section.dart';
 import 'package:Highlanders/core/media/media_cache.dart';
 import 'package:Highlanders/shared/widgets/startup_loader.dart';
 import 'package:Highlanders/features/posts/data/posts_api.dart';
@@ -775,6 +776,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       onSubtitleTap: location.isEmpty
           ? () => _openEditProfile(focusCity: true)
           : null,
+      nameTrailing: FollowedPlayersButton(
+        userId: Session.userId,
+        isOwnProfile: true,
+      ),
       cover: Session.coverPhoto,
       coverKey: const ValueKey('profile-cover'),
       scroll: _scroll,
@@ -889,7 +894,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       spacing: 12,
                       header: [
-                        if (_section == 'posts') const ScheduledPostsSection(),
+                        if (_section == 'posts')
+                          const ScheduledPostsSection(),
                         if (_section != 'posts' || _pager.posts.isNotEmpty) ...[
                           Semantics(
                             header: true,

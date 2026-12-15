@@ -13,6 +13,7 @@ import 'package:Highlanders/shared/widgets/user_avatar.dart';
 import 'package:Highlanders/features/support/widgets/care_verified_badge.dart';
 import 'package:Highlanders/features/support/widgets/support_hub_avatar.dart';
 import 'package:Highlanders/features/chat/widgets/unread_chat_badge.dart';
+import 'package:Highlanders/features/chat/data/chat_drafts.dart';
 
 import 'package:Highlanders/features/community/data/community_api.dart';
 import 'package:Highlanders/core/network/network_read.dart';
@@ -64,6 +65,60 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<List<Map<String, dynamic>>> _loadRows(String kind) => _rowReads
       .putIfAbsent(kind, () => RetainedRead<List<Map<String, dynamic>>>())
       .load(() => CommunityApi.instance.list('/$kind'));
+
+  Future<List<Map<String, dynamic>>> _loadDisplayRows(String kind) async {
+    final rows = await _loadRows(kind);
+    if (kind != 'chats') return rows;
+    final drafts = await ChatDrafts.readAll();
+    final labels = await ChatDrafts.readLabels();
+    final displayedEmails = rows
+        .map((row) => '${row['email'] ?? ''}'.trim().toLowerCase())
+        .toSet();
+    final displayRows = rows.map((row) {
+      final key = ChatDrafts.directKey('${row['email'] ?? ''}');
+      return {
+        ...row,
+        'draft': drafts[key] ?? '',
+        'draftUpdatedAt': labels[key]?['updatedAt'] ?? '',
+      };
+    }).toList();
+    for (final entry in drafts.entries) {
+      if (!entry.key.startsWith('direct:') || entry.value.trim().isEmpty) {
+        continue;
+      }
+      final email = entry.key.substring('direct:'.length);
+      if (displayedEmails.contains(email)) continue;
+      final label = labels[entry.key] ?? const <String, String>{};
+      displayRows.add({
+        'email': email,
+        'name': label['title']?.trim().isNotEmpty == true
+            ? label['title']
+            : email,
+        'iconImage': label['image'] ?? '',
+        'isCare': label['isCare'] == 'true',
+        'userAvailable': true,
+        'content': '',
+        'unreadCount': 0,
+        'draft': entry.value,
+        'draftUpdatedAt': label['updatedAt'] ?? '',
+      });
+    }
+    final draftRows = displayRows
+        .where((row) => '${row['draft'] ?? ''}'.trim().isNotEmpty)
+        .toList()
+      ..sort((a, b) {
+        final aDate = DateTime.tryParse('${a['draftUpdatedAt'] ?? ''}');
+        final bDate = DateTime.tryParse('${b['draftUpdatedAt'] ?? ''}');
+        if (aDate == null) return bDate == null ? 0 : 1;
+        if (bDate == null) return -1;
+        return bDate.compareTo(aDate);
+      });
+    final regularRows = displayRows
+        .where((row) => '${row['draft'] ?? ''}'.trim().isEmpty)
+        .toList();
+    return [...draftRows, ...regularRows];
+  }
+
   final _joining = <String>{};
   StreamSubscription<void>? _chatSubscription;
   StreamSubscription<Map<String, dynamic>>? _supportHub;
@@ -128,7 +183,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     try {
       do {
         _chatRefreshPending = false;
-        final rows = await _loadRows('chats');
+        final rows = await _loadDisplayRows('chats');
         if (mounted && _tab == 1) {
           setState(() {
             _rows = Future.value(rows);
@@ -153,7 +208,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   void _reload() {
-    _rows = _loadRows(_kind);
+    _rows = _loadDisplayRows(_kind);
     if (_tab == 1) ChatUpdates.instance.refreshUnreadCount();
   }
 
@@ -169,7 +224,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _open(Map<String, dynamic> row) async {
-    if (_tab != 1 &&
+    if (_tab != 0 &&
+        _tab != 1 &&
         row['membership'] != 'active' &&
         row['canManage'] != true) {
       return;
@@ -201,6 +257,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
     setState(() => _joining.add(id));
     try {
       await CommunityApi.instance.request('/$_kind/$id/join', method: 'POST');
+      if (mounted) setState(_reload);
+    } catch (error) {
+      _error(error);
+    } finally {
+      if (mounted) setState(() => _joining.remove(id));
+    }
+  }
+
+  Future<void> _cancelJoinRequest(Map<String, dynamic> row) async {
+    final id = '${row['_id']}';
+    setState(() => _joining.add(id));
+    try {
+      await CommunityApi.instance.request('/$_kind/$id/leave', method: 'POST');
       if (mounted) setState(_reload);
     } catch (error) {
       _error(error);
@@ -740,12 +809,22 @@ class _CommunityScreenState extends State<CommunityScreen> {
           trailing: joined
               ? null
               : pending
-              ? const Text(
-                  'Requested',
-                  style: TextStyle(
-                    color: Color(0xFF6B7280),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+              ? TextButton(
+                  onPressed: _joining.contains(id)
+                      ? null
+                      : () => _cancelJoinRequest(row),
+                  style: TextButton.styleFrom(
+                    foregroundColor: brandAccent,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(48, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    _joining.contains(id) ? 'Canceling…' : 'Cancel request',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 )
               : FilledButton(
@@ -782,6 +861,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Widget _chatTile(Map<String, dynamic> row) {
     final name = _rowName(row);
     final content = '${row['content'] ?? ''}';
+    final draft = '${row['draft'] ?? ''}';
     final unread = (row['unreadCount'] as num?)?.toInt() ?? 0;
     return Column(
       children: [
@@ -799,6 +879,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
           leading: row['isCare'] == true
               ? const SupportHubAvatar()
+              : row['userAvailable'] == false
+              ? const CircleAvatar(
+                  radius: 25,
+                  backgroundColor: Color(0xFFF0EDF2),
+                  child: Icon(
+                    Icons.person_off_outlined,
+                    color: Color(0xFF737584),
+                  ),
+                )
               : DisappearingAvatarBadge(
                   seconds: row['disappearSeconds'] as num?,
                   child: UserAvatar(
@@ -828,18 +917,43 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ],
             ],
           ),
-          subtitle: Text(
-            content.isNotEmpty ? content : 'Tap to start conversation',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: unread > 0
-                  ? const Color(0xFF111827)
-                  : const Color(0xFF6B7280),
-              fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w400,
-            ),
-          ),
+          subtitle: row['userAvailable'] == false
+              ? const Text('User not found', maxLines: 1)
+              : draft.trim().isNotEmpty
+              ? Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Draft: ',
+                        style: TextStyle(
+                          color: brandAccent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextSpan(text: draft.trim()),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF6B7280),
+                  ),
+                )
+              : Text(
+                  content.isNotEmpty ? content : 'Tap to start conversation',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: unread > 0
+                        ? const Color(0xFF111827)
+                        : const Color(0xFF6B7280),
+                    fontWeight: unread > 0
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                  ),
+                ),
           onTap: () => _open(row),
         ),
         const Padding(

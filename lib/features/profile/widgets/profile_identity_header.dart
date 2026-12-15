@@ -20,6 +20,7 @@ class ProfileIdentityHeader extends StatelessWidget {
     required this.actions,
     this.coverAction,
     this.onSubtitleTap,
+    this.nameTrailing,
   });
 
   final String name, subtitle, cover;
@@ -28,6 +29,7 @@ class ProfileIdentityHeader extends StatelessWidget {
 
   /// Makes the subtitle a call to action, e.g. "Add location" on your own profile.
   final VoidCallback? onSubtitleTap;
+  final Widget? nameTrailing;
   final Key coverKey;
   final ScrollController scroll;
   final double inset;
@@ -280,18 +282,30 @@ class ProfileIdentityHeader extends StatelessWidget {
   Widget _profileName(BuildContext context) {
     return Semantics(
       header: true,
-      child: Text(
-        name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: ink(context),
-          fontFamily: clubFontFamily,
-          fontSize: 22,
-          height: 1.15,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -.25,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: ink(context),
+                fontFamily: clubFontFamily,
+                fontSize: 22,
+                height: 1.15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -.25,
+              ),
+            ),
+          ),
+          if (nameTrailing != null) ...[
+            const SizedBox(width: 8),
+            nameTrailing!,
+          ],
+        ],
       ),
     );
   }
@@ -307,43 +321,52 @@ class ProfileIdentityHeader extends StatelessWidget {
       final actionColor = Theme.of(context).brightness == Brightness.dark
           ? const Color(0xFFF5A4BC)
           : _red;
-      return Semantics(
-        button: true,
-        child: GestureDetector(
-          key: const ValueKey('profile-add-location'),
-          onTap: action,
-          // Same metrics as the city row, so nothing shifts when a city is added.
-          behavior: HitTestBehavior.opaque,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Transform.translate(
-                offset: const Offset(0, -1),
-                child: Icon(icon, size: 14, color: actionColor),
-              ),
-              const SizedBox(width: 2),
-              Flexible(
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: actionColor,
-                    fontFamily: clubFontFamily,
-                    fontSize: 13,
-                    height: 1.35,
-                    fontWeight: FontWeight.w500,
-                  ),
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                key: const ValueKey('profile-add-location'),
+                onTap: action,
+                // Same metrics as the city row, so nothing shifts when a city is added.
+                behavior: HitTestBehavior.opaque,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Transform.translate(
+                      offset: const Offset(0, -1),
+                      child: Icon(icon, size: 14, color: actionColor),
+                    ),
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: actionColor,
+                          fontFamily: clubFontFamily,
+                          fontSize: 13,
+                          height: 1.35,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       );
     }
     final secondary = muted(context);
     return Row(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (isLocation)
@@ -359,7 +382,7 @@ class ProfileIdentityHeader extends StatelessWidget {
         else
           Icon(icon, size: 15, color: secondary),
         SizedBox(width: isLocation ? 2 : 5),
-        Expanded(
+        Flexible(
           child: Text(
             text,
             maxLines: 1,

@@ -25,7 +25,6 @@ import 'package:Highlanders/features/posts/services/post_link_router.dart';
 
 import 'package:Highlanders/features/splash/screens/splash_screen.dart';
 import 'package:Highlanders/features/grounds/data/grounds_repository.dart';
-import 'package:Highlanders/features/chat/data/chat_background_repository.dart';
 import 'package:Highlanders/features/explore/data/explore_repository.dart';
 import 'package:Highlanders/features/swoofi/screens/swoofi_screen.dart';
 import 'package:Highlanders/features/feed/services/feed_startup.dart';
@@ -116,8 +115,6 @@ Future<void> _warmApp() async {
         })
         .catchError((Object _) {}),
   );
-  ChatBackgroundRepository.instance.start();
-  unawaited(ChatBackgroundRepository.instance.load());
   RealtimeClient.instance.connectPublic();
   await MatchCardCache.instance.restore();
   await ExploreRepository.instance.restore();
