@@ -1,6 +1,7 @@
 import 'package:Highlanders/core/theme/theme.dart' show clubFontFamily;
 import 'package:Highlanders/core/theme/brand_colors.dart';
 import 'package:Highlanders/core/session/session.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -15,9 +16,7 @@ import 'package:Highlanders/features/squad/widgets/squad_stage_background.dart';
 import 'package:Highlanders/features/posts/data/posts_api.dart';
 
 const _ink = Color(0xFF101014), _muted = Color(0xFF62626C);
-const _red = brandAccent,
-    _gold = Color(0xFFB98A2F),
-    _line = Color(0xFFE4E4E8);
+const _red = brandAccent, _gold = Color(0xFFB98A2F), _line = Color(0xFFE4E4E8);
 const _positions = [
   'ALL',
   'GOALKEEPER',
@@ -62,6 +61,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
   final Set<String> _followedPlayerIds = {};
   String? _savingFollowId;
   bool _followStateLoaded = false;
+  int _followLoadRequestId = 0;
   final _prefetched = <ImageProvider>{};
   List<Player> get _players =>
       _filter == 'ALL' ? _all : _all.where((p) => p.group == _filter).toList();
@@ -79,17 +79,27 @@ class _SquadShowcaseState extends State<SquadShowcase>
     _readPlayers();
     _page = _players.length < 2 ? 0 : _players.length * 1000 + _index;
     _pager = PageController(initialPage: _page, viewportFraction: .52);
+    PlayerFollowUpdates.revision.addListener(_onFollowChanged);
     _loadFollowedPlayers();
   }
 
+  void _onFollowChanged() => _loadFollowedPlayers();
+
   Future<void> _loadFollowedPlayers() async {
+    final requestId = ++_followLoadRequestId;
     if (Session.token.isEmpty) {
-      _followStateLoaded = true;
+      if (mounted) {
+        setState(() {
+          _followedPlayerIds.clear();
+          _followStateLoaded = true;
+        });
+      }
       return;
     }
+    if (mounted) setState(() => _followStateLoaded = false);
     try {
       final result = await PostsApi.instance.request('/api/player-follows/me');
-      if (!mounted) return;
+      if (!mounted || requestId != _followLoadRequestId) return;
       setState(() {
         _followedPlayerIds
           ..clear()
@@ -98,7 +108,9 @@ class _SquadShowcaseState extends State<SquadShowcase>
     } catch (_) {
       // Keep the follow action available if loading the current state fails.
     } finally {
-      if (mounted) setState(() => _followStateLoaded = true);
+      if (mounted && requestId == _followLoadRequestId) {
+        setState(() => _followStateLoaded = true);
+      }
     }
   }
 
@@ -258,6 +270,7 @@ class _SquadShowcaseState extends State<SquadShowcase>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PlayerFollowUpdates.revision.removeListener(_onFollowChanged);
     _timer?.cancel();
     _pager.dispose();
     super.dispose();
@@ -525,11 +538,19 @@ class _SquadShowcaseState extends State<SquadShowcase>
               )
             else
               Icon(
-                following ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                following
+                    ? Icons.check_rounded
+                    : Icons.person_add_alt_1_rounded,
                 size: 15,
               ),
             const SizedBox(width: 5),
-            Text(loading ? 'Loading' : following ? 'Following' : 'Follow'),
+            Text(
+              loading
+                  ? 'Loading'
+                  : following
+                  ? 'Following'
+                  : 'Follow',
+            ),
           ],
         ),
       ),

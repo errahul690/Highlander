@@ -36,22 +36,33 @@ class _FullSquadScreenState extends State<FullSquadScreen> {
   final Set<String> _followedPlayerIds = {};
   String? _savingFollowId;
   bool _followStateLoaded = false;
+  int _followLoadRequestId = 0;
 
   @override
   void initState() {
     super.initState();
     _content = ClubRepository.instance.load();
+    PlayerFollowUpdates.revision.addListener(_onFollowChanged);
     _loadFollowedPlayers();
   }
 
+  void _onFollowChanged() => _loadFollowedPlayers();
+
   Future<void> _loadFollowedPlayers() async {
+    final requestId = ++_followLoadRequestId;
     if (Session.token.isEmpty) {
-      if (mounted) setState(() => _followStateLoaded = true);
+      if (mounted) {
+        setState(() {
+          _followedPlayerIds.clear();
+          _followStateLoaded = true;
+        });
+      }
       return;
     }
+    if (mounted) setState(() => _followStateLoaded = false);
     try {
       final result = await PostsApi.instance.request('/api/player-follows/me');
-      if (!mounted) return;
+      if (!mounted || requestId != _followLoadRequestId) return;
       final ids = result['data'];
       setState(() {
         _followedPlayerIds
@@ -61,7 +72,9 @@ class _FullSquadScreenState extends State<FullSquadScreen> {
     } catch (_) {
       // Keep the follow action available when the status lookup fails.
     } finally {
-      if (mounted) setState(() => _followStateLoaded = true);
+      if (mounted && requestId == _followLoadRequestId) {
+        setState(() => _followStateLoaded = true);
+      }
     }
   }
 
@@ -112,6 +125,7 @@ class _FullSquadScreenState extends State<FullSquadScreen> {
 
   @override
   void dispose() {
+    PlayerFollowUpdates.revision.removeListener(_onFollowChanged);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -480,11 +494,19 @@ class _FullSquadPlayerCard extends StatelessWidget {
               )
             else
               Icon(
-                following ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                following
+                    ? Icons.check_rounded
+                    : Icons.person_add_alt_1_rounded,
                 size: 14,
               ),
             const SizedBox(width: 4),
-            Text(followLoading ? 'Loading' : following ? 'Following' : 'Follow'),
+            Text(
+              followLoading
+                  ? 'Loading'
+                  : following
+                  ? 'Following'
+                  : 'Follow',
+            ),
           ],
         ),
       ),

@@ -23,6 +23,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Player get player => widget.player;
   bool _following = false, _busy = false;
   int _followers = 0;
+  int _followLoadRequestId = 0;
   @override
   void initState() {
     super.initState();
@@ -31,6 +32,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _loadFollow() async {
     if (player.id.isEmpty) return;
+    final requestId = ++_followLoadRequestId;
     try {
       List followed = const [];
       if (Session.token.isNotEmpty) {
@@ -43,11 +45,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         '/api/player-follows/counts?ids=${player.id}',
       );
       final counts = countsResult['data'] as Map;
-      if (mounted)
+      if (mounted && requestId == _followLoadRequestId) {
         setState(() {
           _following = followed.map((e) => '$e').contains(player.id);
           _followers = (counts[player.id] as num?)?.toInt() ?? 0;
         });
+      }
     } catch (_) {}
   }
 
@@ -59,6 +62,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (player.id.isEmpty || _busy) return;
+    ++_followLoadRequestId;
     setState(() => _busy = true);
     try {
       final result = await PostsApi.instance.request(
@@ -67,16 +71,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
         body: {'following': !_following},
       );
       final data = result['data'] as Map;
-      if (mounted)
+      if (mounted) {
         setState(() {
           _following = data['following'] == true;
           _followers = (data['count'] as num?)?.toInt() ?? _followers;
         });
+      }
       PlayerFollowUpdates.notifyChanged();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$error')));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
